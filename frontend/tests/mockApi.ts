@@ -41,3 +41,10 @@ export const ada = {
   email: 'ada@example.com',
   role: 'admin',
 }
+
+export const bob = {
+  id: 2,
+  name: 'Bob Employee',
+  email: 'bob@example.com',
+  role: 'employee',
+}

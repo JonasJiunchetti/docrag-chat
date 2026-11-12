@@ -5,6 +5,7 @@ export interface User {
   name: string
   email: string
   role: 'admin' | 'employee'
+  deactivated_at?: string | null
 }
 
 export type AuthState =

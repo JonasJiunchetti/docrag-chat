@@ -3,6 +3,8 @@ import { AppShell } from './features/auth/AppShell.tsx'
 import { ChangePasswordPage } from './features/auth/ChangePasswordPage.tsx'
 import { LoginPage } from './features/auth/LoginPage.tsx'
 import { RequireAuth } from './features/auth/RequireAuth.tsx'
+import { RequireAdmin } from './features/users/RequireAdmin.tsx'
+import { UsersPage } from './features/users/UsersPage.tsx'
 
 function App() {
   return (
@@ -12,6 +14,9 @@ function App() {
         <Route element={<AppShell />}>
           <Route index element={<h1>docrag-chat</h1>} />
           <Route path="password" element={<ChangePasswordPage />} />
+          <Route element={<RequireAdmin />}>
+            <Route path="users" element={<UsersPage />} />
+          </Route>
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
