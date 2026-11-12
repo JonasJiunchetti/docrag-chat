@@ -24,6 +24,7 @@ it('logs in an active user and returns their profile', function () {
             'name' => $user->name,
             'email' => $user->email,
             'role' => 'employee',
+            'deactivated_at' => null,
         ]]);
 
     $this->withSessionFrom($login)
