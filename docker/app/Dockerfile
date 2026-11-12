@@ -4,7 +4,7 @@ FROM node:24.22.0-trixie-slim AS node-bin
 FROM composer:2.10.3 AS composer-bin
 
 # ---- base: PHP 8.4 + Node 24 + Composer, non-root user ----
-FROM php:8.4.26-fpm-trixie AS base
+FROM php:8.4.27-fpm-trixie AS base
 
 ARG HOST_UID=1000
 ARG HOST_GID=1000

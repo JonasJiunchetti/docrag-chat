@@ -337,6 +337,7 @@ Anything still [OPEN]. Commands must ask about these before relying on them.
 | 2026-10-19 | Core drafted (Part A, Part C, §14) | `/plan-foundations` core interview |
 | 2026-10-19 | Core approved; all proposed defaults locked | Owner approval |
 | 2026-10-19 | Part B: Authentication (Sanctum SPA) and Authorization (built-in roles) for M1; all items locked | `/plan-foundations --capabilities M1`, owner approval |
+| 2026-11-12 | Base image pinned to `php:8.4.27-fpm-trixie` (was 8.4.26); Symfony components updated to 7.4.23 / 8.1.11 | `composer audit` advisories (CVE-2026-118514, CVE-2026-118516, CVE-2026-123339, CVE-2026-45070 and others); owner approval |
 
 ## 14. Scaffold acceptance (F000)
 
