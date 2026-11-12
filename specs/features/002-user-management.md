@@ -1,7 +1,7 @@
 # F002: User management
 
 ## Status
-proposed
+done
 
 ## Source
 - Milestone M1 (Team access) in [`../product.md`](../product.md): "admins manage users".
