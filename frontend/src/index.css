@@ -58,3 +58,25 @@ td {
   display: flex;
   gap: 0.5rem;
 }
+
+.badge {
+  display: inline-block;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.85em;
+}
+
+.badge-processing {
+  background: #fff4cc;
+  color: #6b5200;
+}
+
+.badge-ready {
+  background: #dcf5e3;
+  color: #14532d;
+}
+
+.badge-failed {
+  background: #fde2e4;
+  color: #8a0016;
+}

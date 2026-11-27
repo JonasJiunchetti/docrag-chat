@@ -46,7 +46,10 @@ export async function apiFetch<T = undefined>(
 ): Promise<T> {
   const send = () => {
     const headers: Record<string, string> = { Accept: 'application/json' }
-    if (body !== undefined) headers['Content-Type'] = 'application/json'
+    // FormData goes out as-is: the browser sets the multipart Content-Type with its boundary.
+    const isForm = body instanceof FormData
+    if (body !== undefined && !isForm)
+      headers['Content-Type'] = 'application/json'
     const token = readXsrfToken()
     if (method !== 'GET' && token) headers['X-XSRF-TOKEN'] = token
 
@@ -54,7 +57,8 @@ export async function apiFetch<T = undefined>(
       method,
       headers,
       credentials: 'same-origin',
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body:
+        body === undefined ? undefined : isForm ? body : JSON.stringify(body),
     })
   }
 

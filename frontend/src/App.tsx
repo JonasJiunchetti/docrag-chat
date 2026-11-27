@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router'
 import { AppShell } from './features/auth/AppShell.tsx'
 import { ChangePasswordPage } from './features/auth/ChangePasswordPage.tsx'
+import { DocumentsPage } from './features/documents/DocumentsPage.tsx'
 import { LoginPage } from './features/auth/LoginPage.tsx'
 import { RequireAuth } from './features/auth/RequireAuth.tsx'
 import { RequireAdmin } from './features/users/RequireAdmin.tsx'
@@ -16,6 +17,7 @@ function App() {
           <Route path="password" element={<ChangePasswordPage />} />
           <Route element={<RequireAdmin />}>
             <Route path="users" element={<UsersPage />} />
+            <Route path="documents" element={<DocumentsPage />} />
           </Route>
         </Route>
       </Route>

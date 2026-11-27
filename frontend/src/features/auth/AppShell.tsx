@@ -11,7 +11,12 @@ export function AppShell() {
         <Link to="/">docrag-chat</Link>
         <nav>
           <span>{state.user.name}</span>
-          {state.user.role === 'admin' && <Link to="/users">Users</Link>}
+          {state.user.role === 'admin' && (
+            <>
+              <Link to="/documents">Documents</Link>
+              <Link to="/users">Users</Link>
+            </>
+          )}
           <Link to="/password">Change password</Link>
           <button type="button" onClick={() => void logout()}>
             Log out

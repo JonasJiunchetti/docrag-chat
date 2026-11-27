@@ -61,3 +61,17 @@ it('reports a 401 to the unauthorized handler unless quiet', async () => {
   await apiFetch('/me').catch(() => undefined)
   expect(handler).toHaveBeenCalledOnce()
 })
+
+it('sends a FormData body as-is without a JSON content type', async () => {
+  const fetchMock = mockApi({ 'POST /api/files': () => ({ status: 201 }) })
+  const form = new FormData()
+  form.append('file', new File(['hi'], 'a.txt', { type: 'text/plain' }))
+
+  await apiFetch('/files', { method: 'POST', body: form })
+
+  const [, init] = fetchMock.mock.calls[1]
+  expect(init?.body).toBe(form)
+  const headers = init?.headers as Record<string, string>
+  expect(headers['Content-Type']).toBeUndefined()
+  expect(headers['X-XSRF-TOKEN']).toBe('test-token')
+})

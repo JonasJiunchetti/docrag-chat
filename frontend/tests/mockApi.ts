@@ -23,7 +23,7 @@ export function mockApi(routes: Record<string, Handler>) {
     if (!handler) throw new Error(`Unhandled request: ${key}`)
 
     const body =
-      typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
+      typeof init?.body === 'string' ? JSON.parse(init.body) : init?.body
     const { status = 200, json } = await handler(body)
     return new Response(status === 204 ? null : JSON.stringify(json ?? {}), {
       status,
