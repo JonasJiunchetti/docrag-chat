@@ -1,7 +1,7 @@
 ---
 status: approved            # draft | approved   (refers to the core: Part A + Part C)
 mode: greenfield           # greenfield | adopted
-last_updated: 2026-10-19
+last_updated: 2026-11-13
 ---
 
 # Foundations: docrag-chat
@@ -53,6 +53,11 @@ One line per locked decision. This is the first thing every command reads.
 | 27 | Test database | `docrag_test`, created by `docker/db/init/` | C |
 | 28 | Auth (M1) | `laravel/sanctum ^4`, stateful SPA cookie mode, no API tokens; CSRF cookie at `/api/sanctum/csrf-cookie` | B |
 | 29 | Roles (M1) | Built-in gates/policies + `users.role` (`admin` \| `employee`); admin-created accounts, no mail in M1 | B |
+| 30 | File storage (M2) | Laravel `local` disk (`backend/storage/app/private`), files served only through authenticated `/api` routes; 20 MB upload limit (app), 35M server limits (php ini, nginx) | B |
+| 31 | Text extraction (M2) | PDF with a text layer via `pdftotext` (poppler-utils) + `spatie/pdf-to-text`; DOCX; TXT/Markdown. No OCR: scanned PDFs end as `failed` | B |
+| 32 | Queue (M2) | `database` driver; new compose service `queue` running `php artisan queue:work` | B |
+| 33 | Vector store (M2) | pgvector inside the existing Postgres; db image becomes `pgvector/pgvector:0.8.2-pg18-trixie` (core change, §13) | A/B |
+| 34 | Embeddings (M2) | Google `gemini-embedding-001` (Gemini API, free tier) | B |
 
 ---
 
@@ -173,7 +178,7 @@ docrag-chat/
 |---------|---------------|---------|------------------------|------------|---------|--------|
 | app | build `docker/app/Dockerfile`, target `dev`, args `HOST_UID`/`HOST_GID` | php-fpm (`:9000`); the engineer also runs Composer, Artisan, npm and the Vite dev server (`:5173`, not published) here | none | db (healthy) | bind `.:/var/www` | [LOCKED] |
 | web | `nginx:1.30-alpine` (current stable line; F000 confirms the exact tag) | Entry point, routing per §7.1 | `127.0.0.1:8080:80` | app (healthy) | bind `./docker/nginx/dev.conf:/etc/nginx/conf.d/default.conf:ro` | [LOCKED] |
-| db | `postgres:18` (F000 pins the minor version) | Primary database | `127.0.0.1:5432:5432` | none | named `db-data:/var/lib/postgresql`; bind `./docker/db/init:/docker-entrypoint-initdb.d:ro` | [LOCKED] |
+| db | `pgvector/pgvector:0.8.2-pg18-trixie` (official Postgres 18 + pgvector; was `postgres:18`, changed for M2, §13) | Primary database and vector store | `127.0.0.1:5432:5432` | none | named `db-data:/var/lib/postgresql`; bind `./docker/db/init:/docker-entrypoint-initdb.d:ro` | [LOCKED] |
 
 ### 6.2 Rules for adding a service
 
@@ -237,6 +242,7 @@ Only the dependencies that shape the architecture. Not a full lockfile. Capabili
 | PHP | 8.4 | Backend runtime | [LOCKED] |
 | laravel/framework | ^12 | Backend framework | [LOCKED] |
 | PostgreSQL | 18 | Database | [LOCKED] |
+| pgvector | 0.8.2 (bundled in the db image) | Vector similarity search | [LOCKED] |
 | Nginx | 1.30 (stable line) | Entry point | [LOCKED] |
 | Node.js | 24 LTS | Frontend tooling runtime | [LOCKED] |
 | react / react-dom | ^19.2 | SPA | [LOCKED] |
@@ -287,6 +293,91 @@ Common capabilities: admin panel, realtime / live chat, auth, queue and jobs, ca
 | Config / env vars | None |
 | Constraints | Accounts are created only by admins, who set a temporary password the user changes after first login. Admins reset forgotten passwords. **No mail capability in M1** (owner's choice). The first admin is bootstrapped from the CLI (`docker compose exec app …`), never through a public endpoint. Roles are enforced on the backend; the SPA only hides UI. [LOCKED] |
 
+### Capability: File storage (uploaded documents)
+
+| Item | Value |
+|------|-------|
+| Needed by | M2 Document library ("An admin uploads internal documents … and can remove them") |
+| Library / service | Laravel filesystem, `local` disk (root `backend/storage/app/private`) [LOCKED] |
+| Version | Ships with `laravel/framework ^12` |
+| Why this one | Owner's choice. No new service, not web-reachable, and it fits the on-premise M4 |
+| Alternatives considered | S3-compatible storage (MinIO service); revisit once the deploy target is known (§12 #2) |
+| Status | [LOCKED] |
+| Impacts: Dockerfile | `docker/app/php/` ini (`dev.ini` and `prod.ini`): `upload_max_filesize` and `post_max_size` set to the server limit [LOCKED: 35M] |
+| Impacts: compose | None (files sit in the existing `.:/var/www` bind mount; already gitignored via `backend/storage/*`) |
+| Impacts: network | `client_max_body_size` set to the same server limit in **both** `dev.conf` and `prod.conf` (inside the `/api/` location). No new route [LOCKED: 35m] |
+| Impacts: repo tree | None beyond Laravel defaults |
+| Config / env vars | None new (`FILESYSTEM_DISK=local`, the default) |
+| Constraints | Never use the `public` disk or `storage:link` for documents. Files are stored under a generated name (never the client filename); the original name lives in the database. Downloads, if any, go through an `auth:sanctum` route. Deleting a document removes its file, its extracted text and its embeddings in one operation. Upload validation checks extension **and** MIME type against the allowed formats. The app upload limit (Laravel `max:20480`, 20 MB) is what users see; the server limits (php ini and nginx, all equal) sit above it so an oversize file within the server limit gets a JSON `422`, not a `413`. [LOCKED] |
+
+### Capability: Document text extraction
+
+| Item | Value |
+|------|-------|
+| Needed by | M2 Document library ("sees each listed as ready or failed"; PRD risk: "report 'failed' clearly instead of indexing them silently") |
+| Library / service | PDF: `pdftotext` from `poppler-utils`, called through `spatie/pdf-to-text` [LOCKED]. DOCX: `phpoffice/phpword` [LOCKED]. TXT / Markdown: read as UTF-8, no library [LOCKED] |
+| Version | `spatie/pdf-to-text` `^1.54` (Composer resolves the newest compatible version); `phpoffice/phpword` `^1.4` (1.4.0 lists PHP 8.4 support); `poppler-utils` from Debian trixie apt |
+| Why this one | Owner's choice for PDF. Poppler handles real-world layouts better than pure-PHP parsers, and an empty result is a clear signal for "no text layer" |
+| Alternatives considered | `smalot/pdfparser` (pure PHP, limited maintenance); OCR with Tesseract (rejected for M2: scanned PDFs are out of scope) |
+| Status | [LOCKED] |
+| Impacts: Dockerfile | Add `poppler-utils` to the `base` stage apt install (needed in dev and prod) |
+| Impacts: compose | None |
+| Impacts: network | None |
+| Impacts: repo tree | None beyond Laravel defaults (e.g. extractor classes under `backend/app/`) |
+| Config / env vars | None |
+| Constraints | Accepted formats in M2: PDF with a text layer, DOCX, TXT, Markdown. Extraction runs in a queued job, never in the upload request. A file whose extracted text is empty or whitespace (e.g. a scanned PDF) is marked `failed` with a readable reason; nothing is indexed for it. [LOCKED] |
+
+### Capability: Queue and background jobs
+
+| Item | Value |
+|------|-------|
+| Needed by | M2 Document library (extraction and embedding run after upload, then set ready or failed) |
+| Library / service | Laravel queues, `database` driver [LOCKED] |
+| Version | Ships with `laravel/framework ^12` |
+| Why this one | Owner's choice. The `jobs` and `failed_jobs` tables live in the existing Postgres; there's no new store to run |
+| Alternatives considered | Redis (+ Horizon later); unnecessary at admin-upload volume |
+| Status | [LOCKED] |
+| Impacts: Dockerfile | None (same `dev` / `prod` targets) |
+| Impacts: compose | New service **`queue`**: build as `app` (target `dev`, same args), bind `.:/var/www`, `working_dir: /var/www/backend`, command `php artisan queue:work --tries=3 --backoff=30,120`, `depends_on: db (service_healthy)`. No ports, no healthcheck (nothing depends on it). It is a worker service, not a dev server, so §0 row 10 still holds for `app`. After backend code changes, restart it with `docker compose restart queue` [LOCKED] |
+| Impacts: network | None |
+| Impacts: repo tree | Queue migrations (`jobs`, `job_batches`, `failed_jobs`) if the skeleton doesn't already have them |
+| Config / env vars | `backend/.env`: `QUEUE_CONNECTION=database` |
+| Constraints | Jobs are idempotent (a retry must not duplicate chunks or embeddings). When the final attempt fails, the document is marked `failed`; it is never left in a processing state. Tests use the `sync` driver or `Queue::fake()`. [LOCKED] |
+
+### Capability: Vector store
+
+| Item | Value |
+|------|-------|
+| Needed by | M2 Document library (owner decision: "ready" means the document is chunked and embedded, so it is searchable by M3) |
+| Library / service | pgvector extension in the existing Postgres 18 [LOCKED]. PHP side: Laravel 12's built-in vector column and query helpers (`whereVectorSimilarTo`, available from 12.47) [LOCKED]; fall back to `pgvector/pgvector` (the PHP package) only if those helpers fall short |
+| Version | pgvector 0.8.2 (`pgvector/pgvector:0.8.2-pg18-trixie`); `laravel/framework` updated within `^12` to ≥ 12.47 |
+| Why this one | Owner's choice. One database for metadata and vectors, so deleting a document removes everything in one transaction. No new service |
+| Alternatives considered | Qdrant as a separate `vector` service (two stores to keep in sync) |
+| Status | [LOCKED] |
+| Impacts: Dockerfile | None |
+| Impacts: compose | **Core change** (owner-approved, §13): `db` image `postgres:18` → `pgvector/pgvector:0.8.2-pg18-trixie`. Same volume, port, init scripts and healthcheck |
+| Impacts: network | None |
+| Impacts: repo tree | A migration that runs `CREATE EXTENSION IF NOT EXISTS vector` (it runs on `docrag_test` too, through the normal migrations) |
+| Config / env vars | None |
+| Constraints | Column type `vector(768)` to match the embedding dimension below. HNSW index with cosine distance (`vector_cosine_ops`); `vector` HNSW indexes are limited to 2,000 dimensions, which is why the full 3,072-dimension output is not used. Changing the dimension or model means re-embedding every document. [LOCKED] |
+
+### Capability: Embeddings (AI provider)
+
+| Item | Value |
+|------|-------|
+| Needed by | M2 Document library (owner decision: embedding is part of "ready") |
+| Library / service | Google `gemini-embedding-001` through the Gemini API, free tier [LOCKED]. PHP client: `laravel/ai` (official Laravel AI SDK, supports Gemini embeddings, works on Laravel 12) [LOCKED] |
+| Version | `laravel/ai` `^1` (Composer resolves; it requires Illuminate `^12 \|\| ^13`). Model id `gemini-embedding-001`, `output_dimensionality = 768` [LOCKED; Google recommends 768, 1536 or 3072] |
+| Why this one | Owner's choice: free, multilingual (PT and EN), and `laravel/ai` already supports it |
+| Alternatives considered | OpenAI `text-embedding-3-small`; Voyage AI; local Ollama (deferred to M4) |
+| Status | [LOCKED] |
+| Impacts: Dockerfile | None |
+| Impacts: compose | None |
+| Impacts: network | Outbound HTTPS from `app` and `queue` to `generativelanguage.googleapis.com`. No inbound route |
+| Impacts: repo tree | `backend/config/ai.php` (published by `laravel/ai`) |
+| Config / env vars | `backend/.env`: `GEMINI_API_KEY=` (secret, never committed; placeholder in `backend/.env.example`) |
+| Constraints | **Document content leaves the infrastructure** (owner decision; this answers the PRD's first open question for M1–M3). **Free-tier ("unpaid services") terms may let Google use submitted content to improve its products. Use only non-confidential documents until a paid tier or M4.** Free-tier rate limits are low (about 100 requests/min and 1,000 requests/day; check the current limits). The embedding job must send chunks in batches, retry on HTTP 429 with backoff, and mark the document `failed` only after retries run out. Chunking is app code (no library). Chunk size and overlap are decided in `/plan-dev`. Every external call is faked in tests; tests never hit the API. The provider must sit behind one interface so M4 can swap in a local model. [LOCKED] |
+
 ---
 
 # PART C: Cross-cutting (core, decided before the PRD)
@@ -329,6 +420,7 @@ Anything still [OPEN]. Commands must ask about these before relying on them.
 | 3 | Production compose and how nginx gets `frontend/dist` in prod (e.g. a shared build artifact, or an nginx stage in the single Dockerfile). | Production deploy |
 | 4 | Production domain and TLS termination. | Production deploy |
 | 5 | Node 26 becomes LTS on 2026-10-28. Stay on Node 24 (Active LTS until ~2028-04) or move to 26 later? | Nothing now |
+| 6 | When to move embeddings off the Gemini free tier (paid tier, or local in M4) so confidential documents can be used. Check Google's current "unpaid services" data-use terms. | Piloting on real company documents |
 
 ## 13. Change log
 
@@ -338,6 +430,9 @@ Anything still [OPEN]. Commands must ask about these before relying on them.
 | 2026-10-19 | Core approved; all proposed defaults locked | Owner approval |
 | 2026-10-19 | Part B: Authentication (Sanctum SPA) and Authorization (built-in roles) for M1; all items locked | `/plan-foundations --capabilities M1`, owner approval |
 | 2026-11-12 | Base image pinned to `php:8.4.27-fpm-trixie` (was 8.4.26); Symfony components updated to 7.4.23 / 8.1.11 | `composer audit` advisories (CVE-2026-118514, CVE-2026-118516, CVE-2026-123339, CVE-2026-45070 and others); owner approval |
+| 2026-11-12 | Part B for M2: file storage, text extraction, queue, vector store, embeddings. **Core change:** `db` image `postgres:18` → `pgvector/pgvector:0.8.2-pg18-trixie` (§6.1, §8) | `/plan-foundations --capabilities M2`; owner chose embeddings in M2 and pgvector, and explicitly approved the db image change |
+| 2026-11-13 | M2 proposed items locked: `laravel/ai` client, 768-dim vectors, Laravel built-in vector helpers, `phpoffice/phpword`, 20 MB upload limit (§12 #7 closed) | Owner approval during `/plan-dev M2` |
+| 2026-11-13 | File storage: server upload limits (php `upload_max_filesize`/`post_max_size`, nginx `client_max_body_size`) 20M → 35M; rule changed from "server limits equal the upload limit" to "server limits (all equal) sit above the 20 MB app limit". App limit unchanged | Owner request via `/plan-foundations`; spec 003 needs server limits above Laravel `max:20480` so oversize files get a JSON `422` |
 
 ## 14. Scaffold acceptance (F000)
 

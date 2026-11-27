@@ -58,6 +58,27 @@ There is no existing example for validation, authorization, data access or API r
 - Frontend tests use Vitest + RTL with `fetch` mocked per test; assert on roles and visible text, not implementation.
 - Tests use `SESSION_DRIVER=array`, whose store is shared across requests inside one test. `TestCase::withSessionFrom()` replays a login's session cookie the way a browser would (flushing the shared store and enabling credentials); use it instead of assuming cookies persist. Session ending is asserted through the password-hash check, so no `database`-driver test is needed.
 
+### Document lifecycle (Proposed, M2; builds on foundations Part B "File storage", "Queue")
+- A document has one status, a backed enum: `processing` → `ready` | `failed`. Nothing moves it back in M2. A failed document is deleted and uploaded again (owner decision; there is no retry).
+- One document per unique content: `documents.content_hash` (SHA-256) is unique. The admin sees a duplicate as a `422` on `file`.
+- The library is admin-only (owner decision). A `DocumentPolicy` holds the rule, following `UserPolicy`. Every authenticated user reads the whole library through chat in M3. Per-document permissions remain an open PRD question.
+- Hard delete only: the row, the stored file and the chunks (via FK cascade) go together. M3 citations must therefore tolerate a document disappearing (to be designed in M3).
+- `failure_reason` holds a short sentence written for the admin, never an exception message. Technical detail goes to the log with the document id.
+
+### Document processing (Proposed, M2; builds on foundations Part B "Text extraction", "Vector store", "Embeddings")
+- Pipeline: upload → `ProcessDocument` job (dispatched after commit) → extract → chunk → embed in batches → write the chunks in one transaction → `ready`.
+- Expected failures (no text, unparsable file) end the job without retry. Provider and network failures throw and are retried by the queue; the job's `failed()` hook records the final status.
+- Embeddings sit behind one `Embedder` interface (Gemini now, a local model in M4). Tests bind a deterministic fake, and `Http::preventStrayRequests()` guards against real calls.
+- Chunking (Assumption, to be tuned with M3's question set): about 1,200 characters per chunk with about 200 characters of overlap, splitting on paragraph, then sentence, then word boundaries. Kept in one config constant. Each chunk stores its position and, for PDFs, its page, so M3 can cite "document, page N".
+- Vectors are `vector(768)`, normalized to unit length on write, with an HNSW index using cosine distance. Queries (M3) embed with the provider's retrieval-query task type; documents use the retrieval-document type.
+- Job logs: the start and end of each document's processing, with the document id, chunk count and duration, at `info`; failures at `warning` with the exception. There is no other observability tooling.
+
+### Testing additions (Proposed, M2)
+- Small fixture documents live in `backend/tests/Fixtures/documents/` and are committed.
+- Upload tests use `Storage::fake('local')`. Processing tests run the job directly or through the `sync` queue, with the fake `Embedder`.
+
 ## Unresolved technical questions
 - None blocking M1. The password minimum length (above) is an assumption to confirm during F001 review.
+- M2: whether `laravel/ai` lets you set Gemini's output dimensionality and task type. If it doesn't, use the HTTP client behind the same `Embedder` interface (F004).
+- M2: chunk size and overlap are assumptions until M3 measures retrieval quality.
 - Production values for `SANCTUM_STATEFUL_DOMAINS` and secure cookies wait for foundations §12 #4 (domain and TLS).
