@@ -3,19 +3,16 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\UpdatePasswordRequest;
+use App\Services\UserService;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\Auth;
 
 class PasswordController extends Controller
 {
+    public function __construct(private readonly UserService $users) {}
+
     public function update(UpdatePasswordRequest $request): Response
     {
-        $password = $request->string('password')->toString();
-
-        $request->user()->update(['password' => $password]);
-
-        // Ends the user's other sessions; this one stays logged in.
-        Auth::guard('web')->logoutOtherDevices($password);
+        $this->users->changePassword($request->user(), $request->string('password')->toString());
 
         return response()->noContent();
     }

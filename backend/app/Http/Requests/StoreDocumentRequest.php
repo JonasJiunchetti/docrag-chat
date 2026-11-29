@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\DataTransferObjects\IncomingDocument;
 use App\Enums\DocumentFormat;
 use App\Models\Document;
 use Closure;
@@ -56,11 +57,11 @@ class StoreDocumentRequest extends FormRequest
         ];
     }
 
-    public function upload(): UploadedFile
+    public function incomingDocument(): IncomingDocument
     {
         /** @var UploadedFile $file */
         $file = $this->file('file');
 
-        return $file;
+        return new IncomingDocument(path: (string) $file->getRealPath(), originalName: $file->getClientOriginalName(), extension: $file->getClientOriginalExtension(), mimeType: (string) $file->getMimeType(), size: (int) $file->getSize());
     }
 }

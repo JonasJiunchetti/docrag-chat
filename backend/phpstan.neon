@@ -6,3 +6,28 @@ parameters:
     paths:
         - app
         - routes
+
+services:
+    # Collaborators (services, repositories) are injected through the constructor, never as method arguments.
+    -
+        class: Docrag\PHPStan\Rules\ConstructorInjectionOnlyRule
+        arguments:
+            checkedNamespaces:
+                - App\Services
+                - App\Repositories
+                - App\Http\Controllers
+            collaboratorNamespaces:
+                - App\Services
+                - App\Repositories
+        tags:
+            - phpstan.rules.rule
+
+    # Only repositories query the database (the models themselves may touch their own state).
+    -
+        class: Docrag\PHPStan\Rules\NoQueriesOutsideRepositoriesRule
+        arguments:
+            allowedNamespaces:
+                - App\Repositories
+                - App\Models
+        tags:
+            - phpstan.rules.rule
