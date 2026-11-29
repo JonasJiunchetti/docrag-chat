@@ -19,19 +19,12 @@ class DocumentController extends Controller
     {
         abort_unless($request->user()->can('viewAny', Document::class), 403);
 
-        $documents = Document::query()
-            ->with('uploader:id,name')
-            ->latest()
-            ->orderByDesc('id')
-            ->get();
-
-        return DocumentResource::collection($documents);
+        return DocumentResource::collection($this->library->all());
     }
 
     public function store(StoreDocumentRequest $request): JsonResponse
     {
-        $document = $this->library->add($request->upload(), $request->user());
-        $document->load('uploader:id,name');
+        $document = $this->library->add($request->incomingDocument(), $request->user());
 
         return (new DocumentResource($document))->response()->setStatusCode(201);
     }

@@ -4,15 +4,18 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\LoginRequest;
 use App\Http\Resources\UserResource;
+use App\Services\AuthService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 
 class AuthController extends Controller
 {
+    public function __construct(private readonly AuthService $auth) {}
+
     public function login(LoginRequest $request): UserResource
     {
-        $request->authenticate();
+        $request->authenticate($this->auth->attempt(...));
         $request->session()->regenerate();
 
         // Same value Sanctum's AuthenticateSession stores; without it a session that never

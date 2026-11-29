@@ -3,7 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Enums\UserRole;
-use App\Models\User;
+use App\Services\UserService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -24,6 +24,11 @@ class CreateAdmin extends Command
      * @var string
      */
     protected $description = 'Create an active admin account (prompts for name, email and password)';
+
+    public function __construct(private readonly UserService $users)
+    {
+        parent::__construct();
+    }
 
     public function handle(): int
     {
@@ -46,9 +51,7 @@ class CreateAdmin extends Command
             return self::FAILURE;
         }
 
-        $user = new User(['name' => $name, 'email' => $email, 'password' => $password]);
-        $user->role = UserRole::Admin;
-        $user->save();
+        $user = $this->users->create($name, $email, $password, UserRole::Admin);
 
         $this->info("Admin {$user->email} created.");
 

@@ -2,12 +2,13 @@
 
 namespace App\Services;
 
+use App\DataTransferObjects\IncomingDocument;
 use App\Enums\DocumentFormat;
 use App\Models\Document;
 use App\Models\User;
+use App\Repositories\DocumentRepository;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -23,50 +24,58 @@ class DocumentLibrary
 
     private const DIRECTORY = 'documents';
 
+    public function __construct(private readonly DocumentRepository $documents) {}
+
+    /**
+     * Every document, newest first, with its uploader.
+     *
+     * @return Collection<int, Document>
+     */
+    public function all(): Collection
+    {
+        return $this->documents->allWithUploader();
+    }
+
     /**
      * Store an already validated upload and create its document in the `processing` state.
      *
      * @throws ValidationException when the same content is already in the library
      */
-    public function add(UploadedFile $file, User $uploader): Document
+    public function add(IncomingDocument $file, User $uploader): Document
     {
-        $hash = hash_file('sha256', $file->getRealPath());
+        $hash = hash_file('sha256', $file->path);
         if ($hash === false) {
             throw new \RuntimeException('Could not read the uploaded file.');
         }
 
-        $existing = Document::query()->where('content_hash', $hash)->first();
+        $existing = $this->documents->findByContentHash($hash);
         if ($existing !== null) {
             throw $this->duplicate($existing);
         }
 
         /** @var DocumentFormat $format */
-        $format = DocumentFormat::fromExtension($file->getClientOriginalExtension());
-        $path = $file->storeAs(self::DIRECTORY, Str::uuid()->toString().'.'.$format->value, self::DISK);
-        if ($path === false) {
-            throw new \RuntimeException('Could not store the uploaded file.');
-        }
+        $format = DocumentFormat::fromExtension($file->extension);
+        $path = $this->store($file, $format);
 
         try {
             $document = new Document;
             $document->forceFill([
-                'original_name' => $file->getClientOriginalName(),
+                'original_name' => $file->originalName,
                 'format' => $format,
-                'mime_type' => (string) $file->getMimeType(),
-                'size_bytes' => (int) $file->getSize(),
+                'mime_type' => $file->mimeType,
+                'size_bytes' => $file->size,
                 'content_hash' => $hash,
                 'storage_path' => $path,
                 'uploaded_by' => $uploader->id,
             ]);
-            // Own transaction (a savepoint when nested), so a unique violation leaves the connection usable.
-            DB::transaction(fn () => $document->save());
+            $this->documents->save($document);
         } catch (Throwable $e) {
             // Never leave a stored file without a row.
             Storage::disk(self::DISK)->delete($path);
 
             // Two identical uploads raced past the check above: the unique index settles it.
             if ($e instanceof UniqueConstraintViolationException) {
-                $winner = Document::query()->where('content_hash', $hash)->first();
+                $winner = $this->documents->findByContentHash($hash);
                 if ($winner !== null) {
                     throw $this->duplicate($winner);
                 }
@@ -77,7 +86,7 @@ class DocumentLibrary
 
         // F004 dispatches the processing job for the new document here.
 
-        return $document;
+        return $this->documents->loadUploader($document);
     }
 
     /**
@@ -85,10 +94,32 @@ class DocumentLibrary
      */
     public function remove(Document $document): void
     {
-        DB::transaction(fn () => $document->delete());
+        $this->documents->delete($document);
 
         // A file that is already missing is not an error.
         Storage::disk(self::DISK)->delete($document->storage_path);
+    }
+
+    private function store(IncomingDocument $file, DocumentFormat $format): string
+    {
+        $path = self::DIRECTORY.'/'.Str::uuid()->toString().'.'.$format->value;
+
+        $stream = fopen($file->path, 'rb');
+        if ($stream === false) {
+            throw new \RuntimeException('Could not read the uploaded file.');
+        }
+
+        try {
+            $stored = Storage::disk(self::DISK)->writeStream($path, $stream);
+        } finally {
+            fclose($stream);
+        }
+
+        if ($stored === false) {
+            throw new \RuntimeException('Could not store the uploaded file.');
+        }
+
+        return $path;
     }
 
     private function duplicate(Document $existing): ValidationException
