@@ -364,11 +364,8 @@ exit=0
 ```
 
 - **Effect:** the test still runs and its assertions pass. The job's exit code is 0.
-- **Not hidden:** I didn't silence it with a PHPUnit config flag, because that would be weakening a check. Two options:
-  1. Leave it and keep an eye on PHPStan updates.
-  2. Pre-create the cache in the test bootstrap, which is a small workaround.
-
-  Your call.
+- **Not hidden:** I didn't silence it with a PHPUnit config flag, because that would be weakening a check.
+- **Decision (owner, 2026-11-29):** leave it as is, documented here. Revisit if a PHPStan update changes the behaviour or the warning ever becomes a failure.
 
 ## Exit check: a planted query in a controller
 
@@ -487,4 +484,4 @@ The failing-test case printed the tail ending `FAILED Tests\Unit\PlantedFailureT
 
 - **Your block hooks.** The `rm`, `DROP TABLE` and docker compose hooks and the SDD commands mentioned in the plan weren't found, so they aren't integrated.
 - **Hook test was simulated.** The hook was tested by piping the real hook JSON to it. Claude Code didn't fire it live, because this session's project folder is the main checkout. It fires live in any session opened in the repo once this PR merges.
-- **Cold-cache warning.** The CI warning described above is still open, waiting on your choice.
+- **Cold-cache warning.** Left as is by owner decision; documented above.
