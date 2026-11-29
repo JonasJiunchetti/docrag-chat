@@ -62,13 +62,10 @@ class LoginRequest extends FormRequest
 
         event(new Lockout($this));
 
-        throw new ThrottleRequestsException(
-            trans('auth.throttle', [
-                'seconds' => RateLimiter::availableIn($this->throttleKey()),
-                'minutes' => 1,
-            ]),
-            headers: ['Retry-After' => RateLimiter::availableIn($this->throttleKey())],
-        );
+        throw new ThrottleRequestsException(trans('auth.throttle', [
+            'seconds' => RateLimiter::availableIn($this->throttleKey()),
+            'minutes' => 1,
+        ]), headers: ['Retry-After' => RateLimiter::availableIn($this->throttleKey())], );
     }
 
     private function throttleKey(): string

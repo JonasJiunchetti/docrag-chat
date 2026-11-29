@@ -32,14 +32,11 @@ class CreateAdmin extends Command
         $password = (string) $this->secret('Password');
         $confirmation = (string) $this->secret('Confirm password');
 
-        $validator = Validator::make(
-            ['name' => $name, 'email' => $email, 'password' => $password, 'password_confirmation' => $confirmation],
-            [
-                'name' => ['required', 'string', 'max:255'],
-                'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
-                'password' => ['required', 'string', 'confirmed', Password::defaults()],
-            ],
-        );
+        $validator = Validator::make(['name' => $name, 'email' => $email, 'password' => $password, 'password_confirmation' => $confirmation], [
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
+            'password' => ['required', 'string', 'confirmed', Password::defaults()],
+        ], );
 
         if ($validator->fails()) {
             foreach ($validator->errors()->all() as $error) {

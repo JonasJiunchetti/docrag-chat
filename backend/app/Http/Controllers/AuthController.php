@@ -19,10 +19,7 @@ class AuthController extends Controller
         // makes another request would survive a later password change.
         $guard = Auth::guard('web');
         $user = $guard->user();
-        $request->session()->put(
-            'password_hash_web',
-            $guard->hashPasswordForCookie($user->getAuthPassword()),
-        );
+        $request->session()->put('password_hash_web', $guard->hashPasswordForCookie($user->getAuthPassword()));
 
         return new UserResource($user);
     }
