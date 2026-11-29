@@ -19,7 +19,7 @@ class DocumentController extends Controller
     {
         abort_unless($request->user()->can('viewAny', Document::class), 403);
 
-        return DocumentResource::collection($this->library->all());
+        return DocumentResource::collection(Document::query()->latest()->get());
     }
 
     public function store(StoreDocumentRequest $request): JsonResponse
