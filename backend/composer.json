@@ -34,8 +34,12 @@
     },
     "autoload-dev": {
         "psr-4": {
-            "Tests\\": "tests/"
-        }
+            "Tests\\": "tests/",
+            "Docrag\\PHPStan\\": "phpstan/"
+        },
+        "classmap": [
+            "tests/PHPStan/Fixtures"
+        ]
     },
     "scripts": {
         "test": [
