@@ -1,7 +1,7 @@
 ---
 status: approved            # draft | approved   (refers to the core: Part A + Part C)
 mode: greenfield           # greenfield | adopted
-last_updated: 2026-11-13
+last_updated: 2026-11-29
 ---
 
 # Foundations: docrag-chat
@@ -44,7 +44,7 @@ One line per locked decision. This is the first thing every command reads.
 | 18 | PHP tooling | Pint, Larastan 3 (PHPStan level 6), Pest 4 | C |
 | 19 | JS tooling | ESLint 10 (flat config, typescript-eslint, react-hooks), Prettier 3, `tsc --noEmit`, Vitest + React Testing Library | C |
 | 20 | Commits / branches | No enforced convention; owner's choice per moment | C |
-| 21 | CI | None for now | C |
+| 21 | CI | GitHub Actions (`.github/workflows/ci.yml`); the `php` job is a required check on `main` (branch protection) | C |
 | 22 | Non-goal | No Kubernetes | C |
 | 23 | Backend skeleton | Plain `laravel/laravel` 12, API routing enabled by hand (no `install:api` / Sanctum) | A |
 | 24 | Dockerfile stages | `base` → `dev` / `frontend-build` → `prod` | A |
@@ -401,7 +401,7 @@ These are the project's engineering rules. `/implement` follows them. All tools 
   - Backend: Pest 4 (PHPUnit 12). Pest 5 needs Laravel 13, so it is blocked by row 4 in §0. Tests run against a separate Postgres database `docrag_test`, created by `docker/db/init/`. [LOCKED]
   - Frontend: Vitest (major compatible with Vite 8, pinned at F000) with React Testing Library on jsdom. [LOCKED]
 - Commit / branch convention: no enforced convention. The owner decides per moment; commands must not impose one. [LOCKED]
-- CI (if any): none for now [LOCKED]. Can be added later through a change request.
+- CI: GitHub Actions, `.github/workflows/ci.yml`. The `php` job runs `composer install`, `pint --test`, PHPStan and Pest against a Postgres service, and is required to pass before merging to `main` (branch protection). [LOCKED]
 
 ## 11. Non-goals
 
@@ -433,6 +433,7 @@ Anything still [OPEN]. Commands must ask about these before relying on them.
 | 2026-11-12 | Part B for M2: file storage, text extraction, queue, vector store, embeddings. **Core change:** `db` image `postgres:18` → `pgvector/pgvector:0.8.2-pg18-trixie` (§6.1, §8) | `/plan-foundations --capabilities M2`; owner chose embeddings in M2 and pgvector, and explicitly approved the db image change |
 | 2026-11-13 | M2 proposed items locked: `laravel/ai` client, 768-dim vectors, Laravel built-in vector helpers, `phpoffice/phpword`, 20 MB upload limit (§12 #7 closed) | Owner approval during `/plan-dev M2` |
 | 2026-11-13 | File storage: server upload limits (php `upload_max_filesize`/`post_max_size`, nginx `client_max_body_size`) 20M → 35M; rule changed from "server limits equal the upload limit" to "server limits (all equal) sit above the 20 MB app limit". App limit unchanged | Owner request via `/plan-foundations`; spec 003 needs server limits above Laravel `max:20480` so oversize files get a JSON `422` |
+| 2026-11-29 | CI: "None for now" → GitHub Actions with a required `php` job on `main` (§0 row 21, §10) | Owner approval; Build Part 1 (docs/build/part-1-weeks-1-4.md) adds automated checks, hooks and CI |
 
 ## 14. Scaffold acceptance (F000)
 
