@@ -1,7 +1,7 @@
 # F004: Document processing (extract, chunk, embed)
 
 ## Status
-proposed
+done
 
 ## Source
 - Milestone M2 (Document library) in [`../product.md`](../product.md): "sees each listed as ready or failed". PRD risk: "report 'failed' clearly instead of indexing them silently".
@@ -26,6 +26,13 @@ Every uploaded document is turned, in the background, into searchable passages: 
 - FR-6: Chunks and vectors are written in one transaction, replacing any chunks from an earlier attempt, so a retried job never duplicates them. Then the document becomes `ready` and `processed_at` is set.
 - FR-7: A temporary provider failure (HTTP 429, 5xx or a network error) is retried by the queue (foundations: `--tries=3 --backoff=30,120`). When the last attempt fails, the document becomes `failed` with "The embedding service is unavailable or over its limit. Delete and upload again later." No document is ever left `processing` after its job has finished or given up.
 - FR-8: If the document is deleted while its job runs, the job stops quietly (no error, no orphan chunks).
+- FR-10: Every stage of the pipeline writes structured log lines (context: `document_id`, `format`, `attempt`), so a document's journey can be followed with `docker compose logs queue` or by grepping the document id:
+  - Job: `info` at start and at end (final status, total chunk count, total duration in ms).
+  - Extract: `info` at start and end (extractor used, characters extracted, pages for PDFs, duration in ms); an expected failure (no text, unparsable file) is logged at `warning` with the technical cause.
+  - Chunk: `info` at end (chunk count, average chunk size in characters, duration in ms).
+  - Embed: `info` per batch (batch n of N, chunks in the batch, duration in ms) and at end (total batches, duration in ms); `warning` on each failed attempt (HTTP status or exception class, attempt number, tries left).
+  - Persist: `info` once the transaction commits (chunks written).
+  - Never log document text, chunk content, vectors or the API key. Technical detail from exceptions goes to the log only, never to `failure_reason`.
 - FR-9: While any listed document is `processing`, the Documents page in the SPA re-fetches the list every few seconds, and it stops once none are processing.
 
 ## Business Rules and Constraints
@@ -55,7 +62,7 @@ Every uploaded document is turned, in the background, into searchable passages: 
   - New `queue` service, defined as in the foundations "Queue" block.
   - `poppler-utils` added to the `base` stage of `docker/app/Dockerfile`.
   - New Composer packages: `laravel/ai`, `spatie/pdf-to-text`, `phpoffice/phpword`.
-  - `QUEUE_CONNECTION=database`, plus a `GEMINI_API_KEY=` placeholder in `backend/.env.example`.
+  - `QUEUE_CONNECTION=database`, plus a `GEMINI_API_KEY=` placeholder in `backend/.env.example`. `LOG_STACK=single,stderr` in `.env.example`, so the worker's logs also appear in `docker compose logs queue`; `storage/logs/laravel.log` keeps them too.
 - Components (proposed design; there is no existing pattern for jobs or external services):
   - `ProcessDocument` queued job, which orchestrates the pipeline.
   - `TextExtractor`, with one implementation per format, chosen by `documents.format`.
@@ -77,6 +84,7 @@ Every uploaded document is turned, in the background, into searchable passages: 
   - `Chunker`: boundaries, overlap, an empty input, a single word longer than the target size, page tracking across form feeds.
   - Each extractor, against small fixture files committed under `backend/tests/Fixtures/documents/`: a text PDF, an image-only PDF, a corrupt PDF, a DOCX with a table, a TXT in UTF-8 with Portuguese accents, an invalid-UTF-8 TXT and an MD file.
 - Feature (Pest, with the `Embedder` fake bound and `Queue::fake()` for dispatch assertions, or the `sync` driver for end-to-end runs): upload dispatches the job after commit; each acceptance criterion above; delete during processing; idempotent retry.
+- Logging: with `Log::spy()` or `Log::shouldReceive`, a successful run emits the start, extract, chunk, embed and end lines with the same `document_id`; a failed extraction and a failed embed attempt emit a `warning`; no logged context contains document text or the API key.
 - A test asserts that no HTTP call reaches `generativelanguage.googleapis.com` (`Http::preventStrayRequests()`).
 - Vitest + RTL: polling starts with a `processing` row and stops once all rows are `ready` or `failed` (fake timers).
 - Manual, once a real key is set: upload a small, non-confidential PDF and watch it reach `ready` in `docker compose logs queue`. Check in `psql` that the chunk rows have vectors.

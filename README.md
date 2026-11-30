@@ -20,7 +20,11 @@ docker compose up -d / docker compose down
 docker compose exec app bash
 docker compose exec app bash -c 'cd backend && php artisan <cmd>'
 docker compose exec app bash -c 'cd frontend && npm run dev'     # SPA at http://localhost:8080
+docker compose restart queue                                     # after backend changes: the worker keeps the old code in memory
+docker compose logs -f queue                                     # document processing logs (extract, chunk, embed)
 ```
+
+Uploaded documents are processed by the `queue` worker and need `GEMINI_API_KEY` in `backend/.env` (embeddings). Their text is sent to the Gemini free tier, so upload only non-confidential documents.
 
 `docker compose down -v` deletes the database volume; use it only on purpose.
 
