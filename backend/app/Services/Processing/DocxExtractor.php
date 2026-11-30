@@ -2,6 +2,7 @@
 
 namespace App\Services\Processing;
 
+use App\DataTransferObjects\ExtractedText;
 use App\Exceptions\DocumentProcessingFailed;
 use PhpOffice\PhpWord\Element\AbstractContainer;
 use PhpOffice\PhpWord\Element\AbstractElement;

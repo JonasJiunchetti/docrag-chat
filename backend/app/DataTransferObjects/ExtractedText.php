@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Services\Processing;
+namespace App\DataTransferObjects;
 
 /**
  * @param  bool  $paginated  true when form feeds in the text mark page boundaries (PDF)

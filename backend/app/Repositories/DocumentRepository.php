@@ -2,12 +2,14 @@
 
 namespace App\Repositories;
 
+use App\Enums\DocumentStatus;
 use App\Models\Document;
+use App\Models\DocumentChunk;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The only place that queries the documents table.
+ * The only place that queries the documents and document_chunks tables.
  * Writes run in their own transaction (a savepoint when nested), so a failed write
  * such as a unique violation leaves the connection usable.
  */
@@ -45,5 +47,75 @@ class DocumentRepository
     public function loadUploader(Document $document): Document
     {
         return $document->load('uploader:id,name');
+    }
+
+    public function find(int $id): ?Document
+    {
+        return Document::query()->find($id);
+    }
+
+    public function exists(int $id): bool
+    {
+        return Document::query()->whereKey($id)->exists();
+    }
+
+    /**
+     * Replace the document's chunks and mark it ready, in one transaction.
+     *
+     * @param  list<array{position: int, page: ?int, content: string, embedding: list<float>}>  $chunks
+     * @return bool false when the document was deleted meanwhile (nothing is written)
+     */
+    public function replaceChunksAndMarkReady(int $id, array $chunks, int $insertBatchSize): bool
+    {
+        return DB::transaction(function () use ($id, $chunks, $insertBatchSize): bool {
+            // Locks the row, so a concurrent delete waits for this commit (and cascades the chunks away).
+            $document = Document::query()->lockForUpdate()->find($id);
+            if ($document === null) {
+                return false;
+            }
+
+            $document->chunks()->delete();
+
+            $now = now();
+            $rows = array_map(fn (array $chunk) => [
+                'document_id' => $document->id,
+                'position' => $chunk['position'],
+                'page' => $chunk['page'],
+                'content' => $chunk['content'],
+                'embedding' => json_encode($chunk['embedding']),
+                'created_at' => $now,
+                'updated_at' => $now,
+            ], $chunks);
+            foreach (array_chunk($rows, max(1, $insertBatchSize)) as $part) {
+                DocumentChunk::query()->insert($part);
+            }
+
+            $document->forceFill([
+                'status' => DocumentStatus::Ready,
+                'failure_reason' => null,
+                'processed_at' => $now,
+            ])->save();
+
+            return true;
+        });
+    }
+
+    /**
+     * Mark a still-processing document failed and drop any chunks an earlier attempt left behind.
+     */
+    public function markFailed(int $id, string $reason): void
+    {
+        DB::transaction(function () use ($id, $reason): void {
+            Document::query()
+                ->whereKey($id)
+                ->where('status', DocumentStatus::Processing->value)
+                ->update([
+                    'status' => DocumentStatus::Failed->value,
+                    'failure_reason' => $reason,
+                    'processed_at' => now(),
+                ]);
+
+            DocumentChunk::query()->where('document_id', $id)->delete();
+        });
     }
 }

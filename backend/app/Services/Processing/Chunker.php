@@ -2,6 +2,8 @@
 
 namespace App\Services\Processing;
 
+use App\DataTransferObjects\Chunk;
+
 /**
  * Splits text into overlapping passages, preferring paragraph, then sentence, then word boundaries.
  *

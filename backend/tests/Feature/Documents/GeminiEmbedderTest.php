@@ -1,7 +1,7 @@
 <?php
 
+use App\Clients\GeminiEmbedder;
 use App\Exceptions\DocumentProcessingFailed;
-use App\Services\Embedding\GeminiEmbedder;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;

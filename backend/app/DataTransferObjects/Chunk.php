@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Services\Processing;
+namespace App\DataTransferObjects;
 
 final readonly class Chunk
 {

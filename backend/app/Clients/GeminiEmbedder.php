@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Services\Embedding;
+namespace App\Clients;
 
 use App\Contracts\Embedder;
 use App\Exceptions\DocumentProcessingFailed;
