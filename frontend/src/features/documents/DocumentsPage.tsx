@@ -4,6 +4,9 @@ import { formatBytes, statusLabel } from './format.ts'
 import type { LibraryDocument } from './types.ts'
 import { UploadControl } from './UploadControl.tsx'
 
+// How often the list refreshes while any document is still processing.
+export const POLL_INTERVAL_MS = 3000
+
 export function DocumentsPage() {
   const [documents, setDocuments] = useState<LibraryDocument[] | null>(null)
   const [confirming, setConfirming] = useState<LibraryDocument | null>(null)
@@ -25,6 +28,14 @@ export function DocumentsPage() {
     void load()
   }, [load])
 
+  const anyProcessing = documents?.some((d) => d.status === 'processing')
+
+  useEffect(() => {
+    if (!anyProcessing) return
+    const timer = setInterval(() => void load(), POLL_INTERVAL_MS)
+    return () => clearInterval(timer)
+  }, [anyProcessing, load])
+
   async function remove(document: LibraryDocument) {
     setFailure(null)
     try {
@@ -41,6 +52,10 @@ export function DocumentsPage() {
     <section>
       <h1>Documents</h1>
       <UploadControl onUploaded={() => void load()} />
+      <p className="hint">
+        Document text is sent to Google Gemini (free tier) to be indexed. Upload
+        only non-confidential documents.
+      </p>
       {failure && <p role="alert">{failure}</p>}
       {documents && documents.length === 0 && (
         <p>No documents yet. Upload the first one above.</p>
