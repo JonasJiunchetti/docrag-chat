@@ -1,9 +1,10 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
-import { expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { ada, bob, mockApi } from '../../../tests/mockApi.ts'
 import App from '../../App.tsx'
+import { POLL_INTERVAL_MS } from './DocumentsPage.tsx'
 import { AuthProvider } from '../auth/AuthProvider.tsx'
 import type { LibraryDocument } from './types.ts'
 
@@ -200,4 +201,58 @@ it('deletes a document only after confirmation', async () => {
     expect(screen.queryByText('Handbook.pdf')).not.toBeInTheDocument(),
   )
   expect(deletes).toBe(1)
+})
+
+afterEach(() => vi.useRealTimers())
+
+it('refreshes the list while a document is processing and stops once none is', async () => {
+  // Only the interval is faked, so findBy/waitFor keep working on real timers.
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  let calls = 0
+  const fetchMock = mockApi({
+    ...asAdmin,
+    'GET /api/documents': () => ({
+      json: {
+        data: [doc({ status: ++calls < 2 ? 'processing' : 'ready' })],
+      },
+    }),
+  })
+  const listCalls = () =>
+    fetchMock.mock.calls.filter(([url]) => url === '/api/documents').length
+  renderApp('/documents')
+
+  expect(await screen.findByText('Processing')).toBeInTheDocument()
+  expect(listCalls()).toBe(1)
+
+  await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS)
+  expect(await screen.findByText('Ready')).toBeInTheDocument()
+  expect(listCalls()).toBe(2)
+
+  await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS * 3)
+  expect(listCalls()).toBe(2)
+})
+
+it('stops polling when leaving the page', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  const fetchMock = mockApi({
+    ...asAdmin,
+    'GET /api/documents': () => ({ json: { data: [doc()] } }),
+  })
+  const view = renderApp('/documents')
+  await screen.findByText('Processing')
+  view.unmount()
+  const before = fetchMock.mock.calls.length
+
+  await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS * 3)
+  expect(fetchMock.mock.calls.length).toBe(before)
+})
+
+it('tells the admin that document text goes to Gemini', async () => {
+  mockApi({
+    ...asAdmin,
+    'GET /api/documents': () => ({ json: { data: [] } }),
+  })
+  renderApp('/documents')
+
+  expect(await screen.findByText(/sent to Google Gemini/)).toBeInTheDocument()
 })

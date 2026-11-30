@@ -1,15 +1,19 @@
 <?php
 
 use App\Enums\DocumentStatus;
+use App\Jobs\ProcessDocument;
 use App\Models\Document;
 use App\Models\User;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
     Storage::fake('local');
+    // Library tests cover the upload flow; the processing job has its own tests.
+    Queue::fake();
 });
 
 /**
@@ -223,4 +227,22 @@ it('answers 404 for an unknown document', function () {
     $this->actingAs(User::factory()->admin()->create());
 
     $this->deleteJson('/api/documents/999')->assertNotFound();
+});
+
+it('dispatches one processing job for the new document, after the commit', function () {
+    $admin = User::factory()->admin()->create();
+
+    $response = $this->actingAs($admin)->postJson('/api/documents', ['file' => realUpload('a.txt', 'new content')])->assertCreated();
+
+    Queue::assertPushed(ProcessDocument::class, 1);
+    Queue::assertPushed(ProcessDocument::class, fn (ProcessDocument $job) => $job->documentId === $response->json('data.id') && $job->afterCommit === true);
+});
+
+it('does not dispatch a job for a rejected duplicate', function () {
+    $admin = User::factory()->admin()->create();
+    $this->actingAs($admin)->postJson('/api/documents', ['file' => realUpload('a.txt', 'same content')])->assertCreated();
+
+    $this->postJson('/api/documents', ['file' => realUpload('b.txt', 'same content')])->assertUnprocessable();
+
+    Queue::assertPushed(ProcessDocument::class, 1);
 });

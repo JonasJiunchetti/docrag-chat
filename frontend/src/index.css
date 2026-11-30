@@ -80,3 +80,8 @@ td {
   background: #fde2e4;
   color: #8a0016;
 }
+
+.hint {
+  font-size: 0.875rem;
+  color: #555;
+}

@@ -71,7 +71,7 @@ There is no existing example for validation, authorization, data access or API r
 - Embeddings sit behind one `Embedder` interface (Gemini now, a local model in M4). Tests bind a deterministic fake, and `Http::preventStrayRequests()` guards against real calls.
 - Chunking (Assumption, to be tuned with M3's question set): about 1,200 characters per chunk with about 200 characters of overlap, splitting on paragraph, then sentence, then word boundaries. Kept in one config constant. Each chunk stores its position and, for PDFs, its page, so M3 can cite "document, page N".
 - Vectors are `vector(768)`, normalized to unit length on write, with an HNSW index using cosine distance. Queries (M3) embed with the provider's retrieval-query task type; documents use the retrieval-document type.
-- Job logs: the start and end of each document's processing, with the document id, chunk count and duration, at `info`; failures at `warning` with the exception. There is no other observability tooling.
+- Job logs: one `info` line at the start and end of each stage (extract, chunk, embed, persist) and of the job itself, always with `document_id`, plus counts and duration in ms; failures and failed attempts at `warning` with the exception. Never log document text, chunk content, vectors or the API key. Logs go to `single` and `stderr`, so `docker compose logs queue` shows them. There is no other observability tooling.
 
 ### Testing additions (Proposed, M2)
 - Small fixture documents live in `backend/tests/Fixtures/documents/` and are committed.
