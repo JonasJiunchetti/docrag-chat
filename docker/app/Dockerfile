@@ -11,7 +11,7 @@ ARG HOST_GID=1000
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        git unzip libfcgi-bin libpq-dev libicu-dev libzip-dev \
+        git unzip libfcgi-bin libpq-dev libicu-dev libzip-dev poppler-utils \
     && docker-php-ext-install -j"$(nproc)" pdo_pgsql intl zip bcmath opcache \
     && rm -rf /var/lib/apt/lists/*
 
