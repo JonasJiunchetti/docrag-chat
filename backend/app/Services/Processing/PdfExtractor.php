@@ -24,10 +24,7 @@ class PdfExtractor implements TextExtractor
                 $text = str_repeat("\f", $this->leadingBlankPages($path)).$text;
             }
         } catch (Throwable $e) {
-            throw new DocumentProcessingFailed(
-                'This PDF could not be read. It may be corrupt or protected by a password.',
-                previous: $e,
-            );
+            throw new DocumentProcessingFailed('This PDF could not be read. It may be corrupt or protected by a password.', previous: $e);
         }
 
         return new ExtractedText($text, paginated: true, pages: $text === '' ? 0 : substr_count($text, "\f") + 1);

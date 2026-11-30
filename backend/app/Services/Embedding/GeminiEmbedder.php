@@ -48,9 +48,6 @@ class GeminiEmbedder implements Embedder
      */
     private function badKey(Throwable $cause): DocumentProcessingFailed
     {
-        return new DocumentProcessingFailed(
-            'The embedding service rejected the API key. Ask the administrator to check it, then delete and upload again.',
-            previous: $cause,
-        );
+        return new DocumentProcessingFailed('The embedding service rejected the API key. Ask the administrator to check it, then delete and upload again.', previous: $cause);
     }
 }

@@ -7,9 +7,5 @@ namespace App\Services\Processing;
  */
 final readonly class ExtractedText
 {
-    public function __construct(
-        public string $text,
-        public bool $paginated = false,
-        public ?int $pages = null,
-    ) {}
+    public function __construct(public string $text, public bool $paginated = false, public ?int $pages = null) {}
 }

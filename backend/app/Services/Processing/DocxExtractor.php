@@ -28,10 +28,7 @@ class DocxExtractor implements TextExtractor
                 }
             }
         } catch (Throwable $e) {
-            throw new DocumentProcessingFailed(
-                'This Word document could not be read. It may be corrupt or not a valid .docx file.',
-                previous: $e,
-            );
+            throw new DocumentProcessingFailed('This Word document could not be read. It may be corrupt or not a valid .docx file.', previous: $e);
         }
 
         return new ExtractedText(implode("\n\n", $blocks));

@@ -11,10 +11,7 @@ namespace App\Services\Processing;
  */
 class Chunker
 {
-    public function __construct(
-        private readonly int $size = 1200,
-        private readonly int $overlap = 200,
-    ) {}
+    public function __construct(private readonly int $size = 1200, private readonly int $overlap = 200) {}
 
     public static function fromConfig(): self
     {

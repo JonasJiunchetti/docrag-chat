@@ -225,9 +225,7 @@ it('marks an unexpected failure as failed so no document stays processing', func
 });
 
 it('fails right away, with a clear reason, when the embedder rejects the API key', function () {
-    app()->instance(Embedder::class, (new FakeEmbedder)->alwaysFailWith(
-        new DocumentProcessingFailed('The embedding service rejected the API key. Ask the administrator to check it, then delete and upload again.')
-    ));
+    app()->instance(Embedder::class, (new FakeEmbedder)->alwaysFailWith(new DocumentProcessingFailed('The embedding service rejected the API key. Ask the administrator to check it, then delete and upload again.')));
     $document = storedDocument('accents.txt');
 
     runQueued($document); // expected failure: no exception, so the queue does not retry
