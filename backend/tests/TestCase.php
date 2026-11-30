@@ -2,14 +2,21 @@
 
 namespace Tests;
 
+use App\Contracts\Embedder;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\FakeEmbedder;
 
 abstract class TestCase extends BaseTestCase
 {
     protected function setUp(): void
     {
         parent::setUp();
+
+        // Tests never call the real embedding API: the fake is bound, and any stray HTTP request fails the test.
+        $this->app->instance(Embedder::class, new FakeEmbedder);
+        Http::preventStrayRequests();
 
         // Sanctum only starts a session for requests that come from the SPA's origin.
         $this->withHeaders([

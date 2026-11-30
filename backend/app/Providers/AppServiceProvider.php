@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Contracts\Embedder;
+use App\Services\Embedding\GeminiEmbedder;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -12,7 +14,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(Embedder::class, GeminiEmbedder::class);
     }
 
     /**

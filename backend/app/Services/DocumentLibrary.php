@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\DataTransferObjects\IncomingDocument;
 use App\Enums\DocumentFormat;
+use App\Jobs\ProcessDocument;
 use App\Models\Document;
 use App\Models\User;
 use App\Repositories\DocumentRepository;
@@ -84,7 +85,8 @@ class DocumentLibrary
             throw $e;
         }
 
-        // F004 dispatches the processing job for the new document here.
+        // After commit, so the worker never meets a row that isn't visible yet.
+        ProcessDocument::dispatch($document->id)->afterCommit();
 
         return $this->documents->loadUploader($document);
     }
