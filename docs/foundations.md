@@ -1,7 +1,7 @@
 ---
 status: approved            # draft | approved   (refers to the core: Part A + Part C)
 mode: greenfield           # greenfield | adopted
-last_updated: 2026-11-29
+last_updated: 2026-12-01
 ---
 
 # Foundations: docrag-chat
@@ -58,6 +58,8 @@ One line per locked decision. This is the first thing every command reads.
 | 32 | Queue (M2) | `database` driver; new compose service `queue` running `php artisan queue:work` | B |
 | 33 | Vector store (M2) | pgvector inside the existing Postgres; db image becomes `pgvector/pgvector:0.8.2-pg18-trixie` (core change, §13) | A/B |
 | 34 | Embeddings (M2) | Google `gemini-embedding-001` (Gemini API, free tier) | B |
+| 35 | Answer generation (M3) | Groq `openai/gpt-oss-120b` via `laravel/ai` (free tier; tokens/min is the binding limit) | B |
+| 36 | Streaming (M3) | SSE with Laravel `eventStream()`; `X-Accel-Buffering: no`, no nginx change | B |
 
 ---
 
@@ -378,6 +380,40 @@ Common capabilities: admin panel, realtime / live chat, auth, queue and jobs, ca
 | Config / env vars | `backend/.env`: `GEMINI_API_KEY=` (secret, never committed; placeholder in `backend/.env.example`) |
 | Constraints | **Document content leaves the infrastructure** (owner decision; this answers the PRD's first open question for M1–M3). **Free-tier ("unpaid services") terms may let Google use submitted content to improve its products. Use only non-confidential documents until a paid tier or M4.** Free-tier rate limits are low (about 100 requests/min and 1,000 requests/day; check the current limits). The embedding job must send chunks in batches, retry on HTTP 429 with backoff, and mark the document `failed` only after retries run out. Chunking is app code (no library). Chunk size and overlap are decided in `/plan-dev`. Every external call is faked in tests; tests never hit the API. The provider must sit behind one interface so M4 can swap in a local model. [LOCKED] |
 
+### Capability: Answer generation (LLM)
+
+| Item | Value |
+|------|-------|
+| Needed by | M3 Conversational answers with citations ("gets structured answers in their own language citing source passages (or 'not found')") |
+| Library / service | Groq API, model `openai/gpt-oss-120b`, through the existing `laravel/ai` `groq` provider (`Laravel\Ai\Providers\GroqProvider`, text generation and streaming) [LOCKED]. `openai/gpt-oss-20b` is the lighter alternative, chosen by config, not code [LOCKED] |
+| Version | `laravel/ai` `^1` (installed v1.4.2; no new package). Model ids live in `backend/config/` (e.g. `chat.answer_model`), not in code [LOCKED] |
+| Why this one | Owner's choice. The key already exists; the free tier is far roomier than Gemini Flash's (about 20 requests/day); open-weight models are a path to M4 |
+| Alternatives considered | Gemini Flash-Lite or Flash, free tier (same provider as embeddings; very low daily quota for Flash); Gemini Flash, paid; Claude via `laravel/ai` (paid) |
+| Status | [LOCKED] |
+| Impacts: Dockerfile | None |
+| Impacts: compose | None |
+| Impacts: network | Outbound HTTPS from `app` to `api.groq.com`. No inbound route. Question embeddings still go to `generativelanguage.googleapis.com` (Gemini, 768 dimensions, unchanged) |
+| Impacts: repo tree | None beyond Laravel defaults (`groq` entry already in `backend/config/ai.php`) |
+| Config / env vars | `backend/.env`: `GROQ_API_KEY=` (secret, never committed; placeholder in `backend/.env.example`) |
+| Constraints | **Question text, conversation history and the retrieved passages leave the infrastructure** (same owner decision as embeddings; Groq's data-use terms are §12 #8). **Free-tier limits** (Groq, per organization, third-party readings from Nov 2026; check the Groq console): 30 requests/min, 1,000 requests/day, **8,000 tokens/min**, 200,000 tokens/day. Tokens are the binding limit: prompt size (retrieved chunks + history + system prompt) must be capped, and `/plan-dev` sets the caps. On HTTP 429 the user gets a readable "busy, try again" message, never a raw error. Answers come only from the retrieved passages; with no relevant passage the answer is "not found" and nothing is invented. The answer language follows the question. Every external call is faked in tests. The model sits behind the same kind of interface as the embedder so M4 can swap in a local model. [LOCKED] |
+
+### Capability: Streaming answers (SSE)
+
+| Item | Value |
+|------|-------|
+| Needed by | M3 Conversational answers with citations (owner's choice: answers appear while they are generated) |
+| Library / service | Laravel's built-in `response()->eventStream()` (server-sent events) fed by `laravel/ai` streaming [LOCKED]. The SPA reads the stream with `fetch` + `ReadableStream` (no library; `EventSource` cannot send a POST body or the `X-XSRF-TOKEN` header) [LOCKED] |
+| Version | Ships with `laravel/framework ^12` (installed v12.70.0) |
+| Why this one | Owner's choice. No new service, same origin, works through the existing nginx `/api/` location |
+| Alternatives considered | Plain JSON (full answer in one response); WebSockets with Laravel Reverb (a new service and port; more than one-way streaming needs) |
+| Status | [LOCKED] |
+| Impacts: Dockerfile | None (no `output_buffering`/`zlib.output_compression` overrides exist in `docker/app/php/`; keep it that way) |
+| Impacts: compose | None |
+| Impacts: network | None. Streaming responses send `X-Accel-Buffering: no`, which turns off nginx FastCGI buffering for that response only; `dev.conf` and `prod.conf` need no change (no gzip is configured). If a stream can exceed 60 s between bytes, `fastcgi_read_timeout` goes on that route in **both** confs [LOCKED: not needed now] |
+| Impacts: repo tree | None beyond Laravel defaults |
+| Config / env vars | None |
+| Constraints | The stream is a POST under `/api`, behind `auth:sanctum` and CSRF like every other state-changing route. Each open stream holds one php-fpm worker; the pool uses fpm's defaults (`pm.max_children = 5`), so at most 5 answers stream at once. `/plan-dev` decides whether to raise it in `docker/app/php/fpm-pool.conf`. The stream sends the sources (citations) as their own event, separate from the answer text. The full answer and its sources are saved when the stream ends, and a stream that breaks mid-way is not saved as a complete answer. Tests fake the model and assert on the streamed events. [LOCKED] |
+
 ---
 
 # PART C: Cross-cutting (core, decided before the PRD)
@@ -421,6 +457,7 @@ Anything still [OPEN]. Commands must ask about these before relying on them.
 | 4 | Production domain and TLS termination. | Production deploy |
 | 5 | Node 26 becomes LTS on 2026-10-28. Stay on Node 24 (Active LTS until ~2028-04) or move to 26 later? | Nothing now |
 | 6 | When to move embeddings off the Gemini free tier (paid tier, or local in M4) so confidential documents can be used. Check Google's current "unpaid services" data-use terms. | Piloting on real company documents |
+| 8 | Groq's data-use and retention terms for API input (questions, history, retrieved passages). Check before using confidential documents. | Piloting on real company documents |
 
 ## 13. Change log
 
@@ -434,6 +471,7 @@ Anything still [OPEN]. Commands must ask about these before relying on them.
 | 2026-11-13 | M2 proposed items locked: `laravel/ai` client, 768-dim vectors, Laravel built-in vector helpers, `phpoffice/phpword`, 20 MB upload limit (§12 #7 closed) | Owner approval during `/plan-dev M2` |
 | 2026-11-13 | File storage: server upload limits (php `upload_max_filesize`/`post_max_size`, nginx `client_max_body_size`) 20M → 35M; rule changed from "server limits equal the upload limit" to "server limits (all equal) sit above the 20 MB app limit". App limit unchanged | Owner request via `/plan-foundations`; spec 003 needs server limits above Laravel `max:20480` so oversize files get a JSON `422` |
 | 2026-11-29 | CI: "None for now" → GitHub Actions with a required `php` job on `main` (§0 row 21, §10) | Owner approval; Build Part 1 (docs/build/part-1-weeks-1-4.md) adds automated checks, hooks and CI |
+| 2026-12-01 | Part B for M3: answer generation (Groq `gpt-oss-120b` via `laravel/ai`) and streaming answers (SSE). No core change. All items locked | `/plan-foundations --capabilities M3`; owner chose Groq and SSE, approved the proposed defaults |
 
 ## 14. Scaffold acceptance (F000)
 

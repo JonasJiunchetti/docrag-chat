@@ -77,8 +77,37 @@ There is no existing example for validation, authorization, data access or API r
 - Small fixture documents live in `backend/tests/Fixtures/documents/` and are committed.
 - Upload tests use `Storage::fake('local')`. Processing tests run the job directly or through the `sync` queue, with the fake `Embedder`.
 
+### Retrieval (Proposed, M3; builds on foundations Part B "Vector store", "Embeddings")
+- The `Embedder` contract has two methods: documents (`RETRIEVAL_DOCUMENT`, F004) and one question (`RETRIEVAL_QUERY`, F005). Both use the same model and 768 dimensions.
+- Search is cosine similarity over chunks of `ready` documents only, `top_k` results above `min_similarity` (config `chat.php`; starting values 5 and 0.55 are **Assumptions** tuned by F008). Similarity = `1 - cosine distance`.
+- Follow-ups: the search text is the current question plus the previous user question of the same conversation. There's no LLM query rewriting, which would cost an extra request and tokens on a tight free tier. **Assumption**, measured by F008 with follow-up questions in the set.
+- Provider failures in the request path (embedding or generation) map to two typed exceptions: "temporarily unavailable" (429, 5xx, network) and "misconfigured" (rejected key). Controllers turn them into readable messages (F006 FR-10). They are never retried inside a user request.
+
+### Chat and conversations (Proposed, M3; builds on foundations Part B "Answer generation", "Streaming answers")
+- Conversations belong to one user. A `ConversationPolicy` allows only the owner. Non-owners, admins included, get `404`, so ids don't reveal that a conversation exists (owner decision 2026-12-01).
+- The answer path is one chat service used by both the SSE endpoint (F006) and the evaluation command (F008), so what is measured is what ships.
+- Generation sits behind an `AnswerGenerator` contract (Groq `gpt-oss-120b` now, a local model in M4), mirroring `Embedder`. Tests bind fakes for both.
+- A question and its answer are saved together, only after the full answer is generated. A failed or aborted stream saves nothing.
+- Citations: the model cites `[n]` markers; the server keeps only markers that point to a sent passage, renumbers them by first appearance and rewrites the text. No valid marker means `not_found = true`. Each citation stores a snapshot (document name, page, passage text) and a nullable `document_id` (null on delete). This resolves M2's "citations must tolerate a document disappearing".
+- Answers are Markdown. The SPA renders them with raw HTML disabled.
+
+### Streaming protocol (Proposed, M3)
+- `POST /api/conversations/{id}/messages` answers with `text/event-stream` and `X-Accel-Buffering: no`. Events: `delta {text}`, then either `done {message}` or `error {message}`. Errors that happen before the stream starts are ordinary JSON (`422`, `429`, `503`).
+- The SPA reads the stream with `fetch` + `ReadableStream`, reusing the XSRF handling of `lib/api.ts`. `EventSource` is not used (it can't POST).
+
+### Prompt and token budget (Proposed, M3)
+- The prompt holds the instructions, the numbered passages, the last 3 exchanges (answers truncated) and the question. If it exceeds the budget, history is dropped first, then the lowest-scoring passages.
+- The budget is about 4,000 input tokens plus a capped output (about 800 tokens), so one question stays within Groq's free tier of about 8,000 tokens/min. Tokens are estimated from characters (about 4 characters per token). All numbers live in `config/chat.php` and are **Assumptions** until measured.
+- Per-user limit: 6 questions per minute (named rate limiter).
+
+### Evaluation (Proposed, M3)
+- The question set is committed in `backend/resources/evaluation/questions.json`, and reports go to `backend/storage/app/evaluation/` (gitignored). The `chat:evaluate` command has two modes: `retrieval` (cheap, for tuning) and `answer` (full path).
+- Target: **set by the owner after the first baseline** (owner decision 2026-12-01). Record the baseline numbers and the target here. M3 is complete when an answer-mode run meets the target.
+
 ## Unresolved technical questions
 - None blocking M1. The password minimum length (above) is an assumption to confirm during F001 review.
 - M2: whether `laravel/ai` lets you set Gemini's output dimensionality and task type. If it doesn't, use the HTTP client behind the same `Embedder` interface (F004).
 - M2: chunk size and overlap are assumptions until M3 measures retrieval quality.
+- M3: whether `laravel/ai` v1.4.2's Groq streaming exposes text deltas, token usage and `gpt-oss` options (reasoning effort, max output tokens). Confirm in F006 before building on it.
+- M3: retrieval `top_k`, `min_similarity`, history depth and token budget are assumptions until F008's baseline.
 - Production values for `SANCTUM_STATEFUL_DOMAINS` and secure cookies wait for foundations §12 #4 (domain and TLS).
