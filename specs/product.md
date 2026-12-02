@@ -43,7 +43,7 @@ We'll know we're right when **an employee finds a cited answer in under 1 minute
 |---|---|---|---|---|
 | M1 | Team access | Employees and admins log in with their own accounts; admins manage users; nothing is reachable without login | complete | F001, F002 |
 | M2 | Document library | An admin uploads internal documents, sees each listed as ready or failed, and can remove them | complete | F003, F004 |
-| M3 | Conversational answers with citations | An employee chats with the library: asks a question, then follow-ups that keep context, and gets structured answers in their own language citing source passages (or "not found"). Past conversations are saved and can be reopened | pending | — |
+| M3 | Conversational answers with citations | An employee chats with the library: asks a question, then follow-ups that keep context, and gets structured answers in their own language citing source passages (or "not found"). Past conversations are saved and can be reopened | in-progress | F005, F006, F007, F008 |
 | M4 | On-premise mode | Everything, including the AI, runs inside the company's own infrastructure, so no document content leaves it | pending | — |
 
 ## Open Questions
