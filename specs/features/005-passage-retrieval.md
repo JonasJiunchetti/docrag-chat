@@ -1,7 +1,7 @@
 # F005: Passage retrieval
 
 ## Status
-proposed
+done
 
 ## Source
 - Milestone M3 (Conversational answers with citations) in [`../product.md`](../product.md): answers "citing source passages (or 'not found')". Quality requirement: "Answers come only from the company's documents".
