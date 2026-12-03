@@ -18,6 +18,25 @@ class FakeEmbedder implements Embedder
 
     private ?Throwable $alwaysFail = null;
 
+    /** @var list<string> the question of every query call, in order */
+    public array $queries = [];
+
+    /** @var array<string, list<float>> */
+    private array $queryVectors = [];
+
+    /**
+     * Make a question embed to a chosen vector (padded with zeros to the configured dimensions),
+     * so a test knows which stored chunks are nearest.
+     *
+     * @param  list<float>  $vector
+     */
+    public function withQueryVector(string $text, array $vector): static
+    {
+        $this->queryVectors[$text] = array_pad($vector, (int) config('documents.embedding_dimensions'), 0.0);
+
+        return $this;
+    }
+
     public function failNext(Throwable ...$exceptions): static
     {
         $this->failures = array_values($exceptions);
@@ -44,6 +63,20 @@ class FakeEmbedder implements Embedder
         }
 
         return array_map(fn (string $text) => $this->vector($text), $texts);
+    }
+
+    public function embedQuery(string $text): array
+    {
+        $this->queries[] = $text;
+
+        if ($this->alwaysFail !== null) {
+            throw $this->alwaysFail;
+        }
+        if ($this->failures !== []) {
+            throw array_shift($this->failures);
+        }
+
+        return $this->queryVectors[$text] ?? $this->vector($text);
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Repositories;
 
+use App\DataTransferObjects\Passage;
 use App\Enums\DocumentStatus;
 use App\Models\Document;
 use App\Models\DocumentChunk;
@@ -98,6 +99,37 @@ class DocumentRepository
 
             return true;
         });
+    }
+
+    /**
+     * The chunks of ready documents nearest to the vector by cosine distance, nearest first.
+     * A plain ORDER BY distance LIMIT, so the HNSW index can serve it; the caller applies the
+     * similarity threshold.
+     *
+     * @param  list<float>  $vector
+     * @return list<Passage>
+     */
+    public function nearestReadyChunks(array $vector, int $limit): array
+    {
+        $rows = DocumentChunk::query()
+            ->join('documents', 'documents.id', '=', 'document_chunks.document_id')
+            ->where('documents.status', DocumentStatus::Ready->value)
+            ->select([
+                'document_chunks.document_id',
+                'documents.original_name',
+                'document_chunks.page',
+                'document_chunks.position',
+                'document_chunks.content',
+            ])
+            ->selectVectorDistance('document_chunks.embedding', $vector, 'distance')
+            ->orderByVectorDistance('document_chunks.embedding', $vector)
+            ->orderBy('document_chunks.document_id')
+            ->orderBy('document_chunks.position')
+            ->limit(max(1, $limit))
+            ->toBase()
+            ->get();
+
+        return $rows->map(fn (object $row) => new Passage(documentId: (int) $row->document_id, documentName: (string) $row->original_name, page: $row->page === null ? null : (int) $row->page, position: (int) $row->position, content: (string) $row->content, score: Passage::similarityFromDistance((float) $row->distance)))->values()->all();
     }
 
     /**

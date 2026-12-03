@@ -1,7 +1,10 @@
 <?php
 
 use App\Clients\GeminiEmbedder;
+use App\Exceptions\AiProviderMisconfigured;
+use App\Exceptions\AiProviderUnavailable;
 use App\Exceptions\DocumentProcessingFailed;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
@@ -66,3 +69,46 @@ it('fails when the provider returns fewer vectors than passages', function () {
 
     expect(fn () => (new GeminiEmbedder)->embedDocuments(['one', 'two']))->toThrow(RuntimeException::class);
 });
+
+it('embeds a question as one 768-dimension retrieval-query vector', function () {
+    Http::fake(['generativelanguage.googleapis.com/*' => Http::response([
+        'embeddings' => [['values' => array_fill(0, 768, 0.5)]],
+    ])]);
+
+    $vector = (new GeminiEmbedder)->embedQuery('How many holidays do I get?');
+
+    expect($vector)->toHaveCount(768)->and($vector[0])->toBe(0.5);
+
+    Http::assertSentCount(1);
+    Http::assertSent(function (Request $request) {
+        $requests = $request->data()['requests'];
+
+        return str_contains($request->url(), 'models/gemini-embedding-001:batchEmbedContents')
+            && count($requests) === 1
+            && $requests[0]['taskType'] === 'RETRIEVAL_QUERY'
+            && $requests[0]['outputDimensionality'] === 768
+            && $requests[0]['content']['parts'][0]['text'] === 'How many holidays do I get?';
+    });
+});
+
+it('maps a temporary failure while embedding a question to the unavailable exception, without retrying', function (int $status) {
+    Http::fake(['generativelanguage.googleapis.com/*' => Http::response(['error' => ['message' => 'Try later']], $status)]);
+
+    expect(fn () => (new GeminiEmbedder)->embedQuery('question'))
+        ->toThrow(AiProviderUnavailable::class, 'temporarily unavailable');
+
+    Http::assertSentCount(1);
+})->with([429, 500, 503]);
+
+it('maps a network failure while embedding a question to the unavailable exception', function () {
+    Http::fake(fn () => throw new ConnectionException('Connection timed out'));
+
+    expect(fn () => (new GeminiEmbedder)->embedQuery('question'))->toThrow(AiProviderUnavailable::class);
+});
+
+it('maps a rejected key while embedding a question to the misconfigured exception', function (int $status) {
+    Http::fake(['generativelanguage.googleapis.com/*' => Http::response(['error' => ['message' => 'API key not valid. Please pass a valid API key.']], $status)]);
+
+    expect(fn () => (new GeminiEmbedder)->embedQuery('question'))
+        ->toThrow(AiProviderMisconfigured::class, 'not configured correctly');
+})->with([400, 401, 403]);
