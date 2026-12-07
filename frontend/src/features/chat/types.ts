@@ -21,3 +21,13 @@ export interface Conversation {
   last_message_at: string
   created_at: string
 }
+
+export interface ConversationWithMessages extends Conversation {
+  messages: ChatMessage[]
+}
+
+// One page of a Laravel paginated resource collection.
+export interface Page<T> {
+  data: T[]
+  meta: { current_page: number; last_page: number }
+}
