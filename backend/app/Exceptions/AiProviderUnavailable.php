@@ -11,8 +11,14 @@ use RuntimeException;
  */
 class AiProviderUnavailable extends RuntimeException
 {
-    public static function because(\Throwable $cause): self
+    /** The provider's HTTP status, when it answered with one (for the log). */
+    public ?int $status = null;
+
+    public static function because(\Throwable $cause, ?int $status = null): self
     {
-        return new self('The AI service is temporarily unavailable. Please try again in a minute.', previous: $cause);
+        $exception = new self('The AI service is temporarily unavailable. Please try again in a minute.', previous: $cause);
+        $exception->status = $status;
+
+        return $exception;
     }
 }

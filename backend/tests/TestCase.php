@@ -2,10 +2,12 @@
 
 namespace Tests;
 
+use App\Contracts\AnswerGenerator;
 use App\Contracts\Embedder;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\FakeAnswerGenerator;
 use Tests\Support\FakeEmbedder;
 
 abstract class TestCase extends BaseTestCase
@@ -14,8 +16,9 @@ abstract class TestCase extends BaseTestCase
     {
         parent::setUp();
 
-        // Tests never call the real embedding API: the fake is bound, and any stray HTTP request fails the test.
+        // Tests never call the real AI APIs: fakes are bound, and any stray HTTP request fails the test.
         $this->app->instance(Embedder::class, new FakeEmbedder);
+        $this->app->instance(AnswerGenerator::class, new FakeAnswerGenerator);
         Http::preventStrayRequests();
 
         // Sanctum only starts a session for requests that come from the SPA's origin.

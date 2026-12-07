@@ -49,7 +49,7 @@ it('hides the Users link from an employee and redirects the URL', async () => {
   renderApp('/users')
 
   expect(
-    await screen.findByRole('heading', { name: 'docrag-chat' }),
+    await screen.findByRole('heading', { name: 'Chat' }),
   ).toBeInTheDocument()
   expect(screen.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument()
   expect(

@@ -1,7 +1,7 @@
 # F006: Chat with cited, streamed answers
 
 ## Status
-proposed
+done
 
 ## Source
 - Milestone M3 (Conversational answers with citations) in [`../product.md`](../product.md): "asks a question, then follow-ups that keep context, and gets structured answers in their own language citing source passages (or 'not found')".

@@ -91,10 +91,12 @@ There is no existing example for validation, authorization, data access or API r
 - A question and its answer are saved together, only after the full answer is generated. A failed or aborted stream saves nothing.
 - Citations: the model cites `[n]` markers; the server keeps only markers that point to a sent passage, renumbers them by first appearance and rewrites the text. No valid marker means `not_found = true`. Each citation stores a snapshot (document name, page, passage text) and a nullable `document_id` (null on delete). This resolves M2's "citations must tolerate a document disappearing".
 - Answers are Markdown. The SPA renders them with raw HTML disabled.
+- Implemented in F006: `ChatService::answer()` is a generator that yields text deltas and returns the saved assistant `Message`; it saves through `ConversationRepository::saveExchange()` in one transaction. Prompt assembly and citation parsing are `App\Services\Chat\PromptBuilder` and `CitationParser`. `GroqAnswerGenerator` (behind `AnswerGenerator`) uses `laravel/ai`'s Groq provider through the `GroqAnswerAgent`.
 
 ### Streaming protocol (Proposed, M3)
 - `POST /api/conversations/{id}/messages` answers with `text/event-stream` and `X-Accel-Buffering: no`. Events: `delta {text}`, then either `done {message}` or `error {message}`. Errors that happen before the stream starts are ordinary JSON (`422`, `429`, `503`).
 - The SPA reads the stream with `fetch` + `ReadableStream`, reusing the XSRF handling of `lib/api.ts`. `EventSource` is not used (it can't POST).
+- Implemented in F006: the controller starts the answer generator before opening the stream, so a provider failure during retrieval or before the first token is still a JSON `503`. Only failures after that become an `error` event. A client that disconnects stops the generator before the save, so nothing is stored. In the SPA, `lib/eventStream.ts` parses the events and `lib/api.ts` exposes `apiRequest()`/`errorFrom()` for it.
 
 ### Prompt and token budget (Proposed, M3)
 - The prompt holds the instructions, the numbered passages, the last 3 exchanges (answers truncated) and the question. If it exceeds the budget, history is dropped first, then the lowest-scoring passages.
@@ -109,6 +111,6 @@ There is no existing example for validation, authorization, data access or API r
 - None blocking M1. The password minimum length (above) is an assumption to confirm during F001 review.
 - M2: whether `laravel/ai` lets you set Gemini's output dimensionality and task type. If it doesn't, use the HTTP client behind the same `Embedder` interface (F004).
 - M2: chunk size and overlap are assumptions until M3 measures retrieval quality.
-- M3: whether `laravel/ai` v1.4.2's Groq streaming exposes text deltas, token usage and `gpt-oss` options (reasoning effort, max output tokens). Confirm in F006 before building on it.
+- ~~M3: whether `laravel/ai` v1.4.2's Groq streaming exposes text deltas, token usage and `gpt-oss` options.~~ Resolved in F006: yes. Text deltas and usage come through, and `max_completion_tokens` and `reasoning_effort` reach the request body (covered by `GroqAnswerGeneratorTest` with `Http::fake`). Note that the library itself retries a `429`/`5xx` whose `Retry-After` is 10 seconds or less, so "never retried inside a user request" holds only for longer waits.
 - M3: retrieval `top_k`, `min_similarity`, history depth and token budget are assumptions until F008's baseline.
 - Production values for `SANCTUM_STATEFUL_DOMAINS` and secure cookies wait for foundations §12 #4 (domain and TLS).

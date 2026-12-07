@@ -27,7 +27,7 @@ it('shows no protected content while the session check is pending', () => {
 
   expect(screen.getByRole('status')).toHaveTextContent('Loading')
   expect(
-    screen.queryByRole('heading', { name: 'docrag-chat' }),
+    screen.queryByRole('heading', { name: 'Chat' }),
   ).not.toBeInTheDocument()
   expect(
     screen.queryByRole('heading', { name: 'Log in' }),
@@ -39,7 +39,7 @@ it('shows the app to a logged-in user with their name', async () => {
   renderApp()
 
   expect(
-    await screen.findByRole('heading', { name: 'docrag-chat' }),
+    await screen.findByRole('heading', { name: 'Chat' }),
   ).toBeInTheDocument()
   expect(screen.getByText('Ada Admin')).toBeInTheDocument()
 })
@@ -161,7 +161,7 @@ it('offers a retry when the server cannot be reached', async () => {
   await user.click(await screen.findByRole('button', { name: 'Try again' }))
 
   expect(
-    await screen.findByRole('heading', { name: 'docrag-chat' }),
+    await screen.findByRole('heading', { name: 'Chat' }),
   ).toBeInTheDocument()
 })
 
