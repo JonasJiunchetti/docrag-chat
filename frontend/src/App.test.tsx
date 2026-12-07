@@ -16,6 +16,6 @@ it('renders the app heading for a logged-in user', async () => {
   )
 
   expect(
-    await screen.findByRole('heading', { name: 'docrag-chat' }),
+    await screen.findByRole('heading', { name: 'Chat' }),
   ).toBeInTheDocument()
 })

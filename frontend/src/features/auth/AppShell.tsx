@@ -11,6 +11,7 @@ export function AppShell() {
         <Link to="/">docrag-chat</Link>
         <nav>
           <span>{state.user.name}</span>
+          <Link to="/">Chat</Link>
           {state.user.role === 'admin' && (
             <>
               <Link to="/documents">Documents</Link>

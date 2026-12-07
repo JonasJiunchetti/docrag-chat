@@ -19,6 +19,7 @@ interface RequestOptions {
   body?: unknown
   // For calls where a 401 is an expected answer (the initial "who am I" check).
   quiet401?: boolean
+  signal?: AbortSignal
 }
 
 let onUnauthorized: (() => void) | null = null
@@ -40,10 +41,10 @@ export async function fetchCsrfCookie(): Promise<void> {
   })
 }
 
-export async function apiFetch<T = undefined>(
+export async function apiRequest(
   path: string,
-  { method = 'GET', body, quiet401 = false }: RequestOptions = {},
-): Promise<T> {
+  { method = 'GET', body, quiet401 = false, signal }: RequestOptions = {},
+): Promise<Response> {
   const send = () => {
     const headers: Record<string, string> = { Accept: 'application/json' }
     // FormData goes out as-is: the browser sets the multipart Content-Type with its boundary.
@@ -59,6 +60,7 @@ export async function apiFetch<T = undefined>(
       credentials: 'same-origin',
       body:
         body === undefined ? undefined : isForm ? body : JSON.stringify(body),
+      signal,
     })
   }
 
@@ -73,17 +75,29 @@ export async function apiFetch<T = undefined>(
 
   if (response.status === 401 && !quiet401) onUnauthorized?.()
 
-  if (!response.ok) {
-    const data = (await response.json().catch(() => ({}))) as {
-      message?: string
-      errors?: Record<string, string[]>
-    }
-    throw new ApiError(
-      response.status,
-      data.message ?? 'Request failed',
-      data.errors,
-    )
+  return response
+}
+
+// The error a failed response carries: Laravel's `message` and validation `errors`.
+export async function errorFrom(response: Response): Promise<ApiError> {
+  const data = (await response.json().catch(() => ({}))) as {
+    message?: string
+    errors?: Record<string, string[]>
   }
+  return new ApiError(
+    response.status,
+    data.message ?? 'Request failed',
+    data.errors,
+  )
+}
+
+export async function apiFetch<T = undefined>(
+  path: string,
+  options: RequestOptions = {},
+): Promise<T> {
+  const response = await apiRequest(path, options)
+
+  if (!response.ok) throw await errorFrom(response)
 
   if (response.status === 204) return undefined as T
   return (await response.json()) as T
