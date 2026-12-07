@@ -9,7 +9,7 @@
 | F004 | Document processing (extract, chunk, embed) | M2 | High | F003 | done | [F004](features/004-document-processing.md) |
 | F005 | Passage retrieval | M3 | High | F004 | done | [F005](features/005-passage-retrieval.md) |
 | F006 | Chat with cited, streamed answers | M3 | High | F005 | done | [F006](features/006-chat-with-cited-answers.md) |
-| F007 | Conversation history | M3 | High | F006 | proposed | [F007](features/007-conversation-history.md) |
+| F007 | Conversation history | M3 | High | F006 | done | [F007](features/007-conversation-history.md) |
 | F008 | Answer quality evaluation | M3 | High | F006 | proposed | [F008](features/008-answer-quality-evaluation.md) |
 
 F000 note: TypeScript is pinned to 6.0.x (see foundations change request).
