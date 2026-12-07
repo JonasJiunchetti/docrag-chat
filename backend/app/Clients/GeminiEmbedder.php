@@ -2,6 +2,7 @@
 
 namespace App\Clients;
 
+use App\Clients\Concerns\ReadsProviderStatus;
 use App\Contracts\Embedder;
 use App\Exceptions\AiProviderMisconfigured;
 use App\Exceptions\AiProviderUnavailable;
@@ -16,6 +17,8 @@ use Throwable;
 
 class GeminiEmbedder implements Embedder
 {
+    use ReadsProviderStatus;
+
     public function embedDocuments(array $texts): array
     {
         try {
@@ -36,10 +39,10 @@ class GeminiEmbedder implements Embedder
             return $this->embed([$text], 'RETRIEVAL_QUERY')[0];
         } catch (Throwable $e) {
             if ($this->isRejectedKey($e)) {
-                throw AiProviderMisconfigured::because($e);
+                throw AiProviderMisconfigured::because($e, $this->providerStatus($e));
             }
             if ($this->isTemporary($e)) {
-                throw AiProviderUnavailable::because($e);
+                throw AiProviderUnavailable::because($e, $this->providerStatus($e));
             }
 
             throw $e;

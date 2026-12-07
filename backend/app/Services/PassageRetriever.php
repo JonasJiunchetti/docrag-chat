@@ -31,7 +31,7 @@ class PassageRetriever
         try {
             $vector = $this->embedder->embedQuery($searchText);
         } catch (AiProviderUnavailable|AiProviderMisconfigured $e) {
-            Log::warning('chat.retrieval.failed', ['error' => class_basename($e), 'duration_ms' => $this->since($started)]);
+            Log::warning('chat.retrieval.failed', ['error' => class_basename($e), 'status' => $e->status, 'duration_ms' => $this->since($started)]);
 
             throw $e;
         }
