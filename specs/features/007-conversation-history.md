@@ -1,7 +1,7 @@
 # F007: Conversation history
 
 ## Status
-proposed
+done
 
 ## Source
 - Milestone M3 (Conversational answers with citations) in [`../product.md`](../product.md): "Past conversations are saved and can be reopened".

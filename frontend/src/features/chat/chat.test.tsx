@@ -5,7 +5,7 @@ import { expect, it } from 'vitest'
 import { bob, controlledStream, mockApi } from '../../../tests/mockApi.ts'
 import App from '../../App.tsx'
 import { AuthProvider } from '../auth/AuthProvider.tsx'
-import type { ChatMessage, Citation } from './types.ts'
+import type { ChatMessage, Citation, Conversation } from './types.ts'
 
 function Location() {
   return <p data-testid="location">{useLocation().pathname}</p>
@@ -22,7 +22,28 @@ function renderApp(path = '/') {
   )
 }
 
-const asEmployee = { 'GET /api/me': () => ({ json: { data: bob } }) }
+function summary(id: number, title: string): Conversation {
+  return {
+    id,
+    title,
+    last_message_at: '2026-12-03T10:00:00Z',
+    created_at: '2026-12-03T09:00:00Z',
+  }
+}
+
+function page(conversations: Conversation[], current = 1, last = 1) {
+  return {
+    json: {
+      data: conversations,
+      meta: { current_page: current, last_page: last },
+    },
+  }
+}
+
+const asEmployee = {
+  'GET /api/me': () => ({ json: { data: bob } }),
+  'GET /api/conversations': () => page([]),
+}
 
 const conversation = {
   'POST /api/conversations': () => ({
@@ -259,4 +280,237 @@ it('sends a follow-up to the same conversation', async () => {
   expect(screen.getByText('First?')).toBeInTheDocument()
   expect(created).toEqual(['First?'])
   expect(asked).toBe(2)
+})
+
+function history(id: number, title: string, messages: ChatMessage[]) {
+  return { json: { data: { ...summary(id, title), messages } } }
+}
+
+function question(id: number, content: string): ChatMessage {
+  return {
+    id,
+    role: 'user',
+    content,
+    not_found: false,
+    created_at: '2026-12-03T10:00:00Z',
+    citations: [],
+  }
+}
+
+const savedHistory = [
+  question(1, 'How many vacation days?'),
+  answer({ id: 2 }),
+  question(3, 'And parking?'),
+  answer({
+    id: 4,
+    content: "The documents don't say.",
+    not_found: true,
+    citations: [],
+  }),
+]
+
+it('lists past conversations and reopens one with its sources', async () => {
+  mockApi({
+    ...asEmployee,
+    'GET /api/conversations': () =>
+      page([summary(8, 'Parking rules'), summary(7, 'Vacation days')]),
+    'GET /api/conversations/7': () => history(7, 'Vacation days', savedHistory),
+  })
+  const user = userEvent.setup()
+  renderApp()
+
+  const list = await screen.findByRole('complementary', {
+    name: 'Conversations',
+  })
+  await waitFor(() =>
+    expect(
+      within(list)
+        .getAllByRole('link')
+        .map((l) => l.textContent),
+    ).toEqual(['Parking rules', 'Vacation days']),
+  )
+  expect(
+    within(list).getByRole('button', { name: 'New conversation' }),
+  ).toBeInTheDocument()
+
+  await user.click(within(list).getByRole('link', { name: 'Vacation days' }))
+
+  expect(screen.getByTestId('location')).toHaveTextContent('/c/7')
+  expect(await screen.findByText('How many vacation days?')).toBeInTheDocument()
+  expect(screen.getByText('And parking?')).toBeInTheDocument()
+  expect(screen.getByText('Not found in the documents')).toBeInTheDocument()
+  const sources = screen.getByRole('region', { name: 'Sources' })
+  expect(within(sources).getByText(/Handbook\.pdf, page 4/)).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Source 1' })).toHaveAttribute(
+    'href',
+    '#source-2-1',
+  )
+  expect(
+    within(list).getByRole('link', { name: 'Vacation days' }),
+  ).toHaveAttribute('aria-current', 'page')
+})
+
+it('continues a reopened conversation and moves it to the top of the list', async () => {
+  let listed = 0
+  mockApi({
+    ...asEmployee,
+    'GET /api/conversations': () => {
+      listed++
+      return listed === 1
+        ? page([summary(8, 'Parking rules'), summary(7, 'Vacation days')])
+        : page([summary(7, 'Vacation days'), summary(8, 'Parking rules')])
+    },
+    'GET /api/conversations/7': () => history(7, 'Vacation days', savedHistory),
+    'POST /api/conversations/7/messages': () => {
+      const sse = controlledStream()
+      sse.event('done', {
+        message: answer({ id: 6, content: 'Ask HR for a permit.' }),
+      })
+      sse.close()
+      return { stream: sse.stream }
+    },
+  })
+  const user = userEvent.setup()
+  renderApp('/c/7')
+
+  expect(await screen.findByText('And parking?')).toBeInTheDocument()
+  await user.type(
+    screen.getByLabelText('Your question'),
+    'Who gives the permit?{Enter}',
+  )
+
+  expect(await screen.findByText('Ask HR for a permit.')).toBeInTheDocument()
+  expect(screen.getByText('How many vacation days?')).toBeInTheDocument()
+  const list = screen.getByRole('complementary', { name: 'Conversations' })
+  await waitFor(() =>
+    expect(
+      within(list)
+        .getAllByRole('link')
+        .map((l) => l.textContent),
+    ).toEqual(['Vacation days', 'Parking rules']),
+  )
+  expect(listed).toBe(2)
+})
+
+it('deletes the open conversation after confirmation and starts a new one', async () => {
+  const deleted: string[] = []
+  mockApi({
+    ...asEmployee,
+    'GET /api/conversations': () =>
+      page([summary(8, 'Parking rules'), summary(7, 'Vacation days')]),
+    'GET /api/conversations/7': () => history(7, 'Vacation days', savedHistory),
+    'DELETE /api/conversations/7': () => {
+      deleted.push('7')
+      return { status: 204 }
+    },
+  })
+  const user = userEvent.setup()
+  renderApp('/c/7')
+  expect(await screen.findByText('And parking?')).toBeInTheDocument()
+  const list = screen.getByRole('complementary', { name: 'Conversations' })
+
+  await user.click(
+    within(list).getByRole('button', { name: 'Delete Vacation days' }),
+  )
+  const dialog = screen.getByRole('alertdialog', { name: 'Confirm deletion' })
+  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  expect(deleted).toEqual([])
+
+  await user.click(
+    within(list).getByRole('button', { name: 'Delete Vacation days' }),
+  )
+  await user.click(screen.getByRole('button', { name: 'Confirm delete' }))
+
+  await waitFor(() =>
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/),
+  )
+  expect(deleted).toEqual(['7'])
+  expect(within(list).queryByText('Vacation days')).toBeNull()
+  expect(within(list).getByText('Parking rules')).toBeInTheDocument()
+  expect(screen.queryByText('And parking?')).toBeNull()
+  expect(screen.getByText(/Ask a question about the company/)).toBeVisible()
+  expect(screen.getByLabelText('Your question')).toHaveValue('')
+})
+
+it('keeps the open conversation when another one is deleted', async () => {
+  mockApi({
+    ...asEmployee,
+    'GET /api/conversations': () =>
+      page([summary(8, 'Parking rules'), summary(7, 'Vacation days')]),
+    'GET /api/conversations/7': () => history(7, 'Vacation days', savedHistory),
+    'DELETE /api/conversations/8': () => ({ status: 204 }),
+  })
+  const user = userEvent.setup()
+  renderApp('/c/7')
+  expect(await screen.findByText('And parking?')).toBeInTheDocument()
+
+  await user.click(
+    await screen.findByRole('button', { name: 'Delete Parking rules' }),
+  )
+  await user.click(screen.getByRole('button', { name: 'Confirm delete' }))
+
+  await waitFor(() => expect(screen.queryByText('Parking rules')).toBeNull())
+  expect(screen.getByTestId('location')).toHaveTextContent('/c/7')
+  expect(screen.getByText('And parking?')).toBeInTheDocument()
+})
+
+it('says when a conversation does not exist', async () => {
+  mockApi({
+    ...asEmployee,
+    'GET /api/conversations/99': () => ({
+      status: 404,
+      json: { message: 'Not Found' },
+    }),
+  })
+  const user = userEvent.setup()
+  renderApp('/c/99')
+
+  expect(
+    await screen.findByRole('heading', { name: 'Conversation not found' }),
+  ).toBeInTheDocument()
+  expect(screen.queryByLabelText('Your question')).toBeNull()
+
+  await user.click(
+    screen.getByRole('link', { name: 'Start a new conversation' }),
+  )
+  expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/)
+  expect(await screen.findByLabelText('Your question')).toBeInTheDocument()
+})
+
+it('treats a malformed conversation id as not found', async () => {
+  mockApi({
+    ...asEmployee,
+    'GET /api/conversations/0': () => ({
+      status: 404,
+      json: { message: 'Not Found' },
+    }),
+  })
+  renderApp('/c/abc')
+
+  expect(
+    await screen.findByRole('heading', { name: 'Conversation not found' }),
+  ).toBeInTheDocument()
+})
+
+it('shows older conversations on request', async () => {
+  mockApi({
+    ...asEmployee,
+    'GET /api/conversations': () => page([summary(9, 'Newest')], 1, 2),
+    'GET /api/conversations?page=2': () => page([summary(3, 'Oldest')], 2, 2),
+  })
+  const user = userEvent.setup()
+  renderApp()
+
+  await user.click(await screen.findByRole('button', { name: 'Show older' }))
+
+  const list = screen.getByRole('complementary', { name: 'Conversations' })
+  await waitFor(() =>
+    expect(
+      within(list)
+        .getAllByRole('link')
+        .map((l) => l.textContent),
+    ).toEqual(['Newest', 'Oldest']),
+  )
+  expect(screen.queryByRole('button', { name: 'Show older' })).toBeNull()
 })

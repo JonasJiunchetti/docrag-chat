@@ -9,6 +9,8 @@ use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\MessageCitation;
 use App\Models\User;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -27,6 +29,39 @@ class ConversationRepository
         DB::transaction(fn () => $conversation->save());
 
         return $conversation;
+    }
+
+    /**
+     * One page of the owner's conversations, most recent activity first.
+     *
+     * @return LengthAwarePaginator<int, Conversation>
+     */
+    public function pageFor(User $owner, int $perPage): LengthAwarePaginator
+    {
+        return Conversation::query()
+            ->where('user_id', $owner->id)
+            ->orderByDesc('last_message_at')
+            ->orderByDesc('id')
+            ->paginate($perPage);
+    }
+
+    /**
+     * Load every message in order, each with its citations, in one query per table.
+     */
+    public function loadMessages(Conversation $conversation): Conversation
+    {
+        return $conversation->load([
+            'messages' => fn (HasMany $query) => $query->orderBy('id'),
+            'messages.citations',
+        ]);
+    }
+
+    /**
+     * Permanently delete the conversation; its messages and citations go with it (FK cascade).
+     */
+    public function delete(Conversation $conversation): void
+    {
+        DB::transaction(fn () => $conversation->delete());
     }
 
     /**

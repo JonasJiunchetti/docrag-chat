@@ -90,12 +90,6 @@ td {
   max-width: 48rem;
 }
 
-.chat-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
 .messages {
   list-style: none;
   padding: 0;
@@ -152,4 +146,49 @@ a.cite {
 
 .question-form textarea {
   font: inherit;
+}
+
+.chat-layout {
+  display: grid;
+  grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+@media (max-width: 40rem) {
+  .chat-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.conversations ul {
+  list-style: none;
+  padding: 0;
+  margin: 0.75rem 0;
+}
+
+.conversations li {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.conversations li a {
+  flex: 1;
+  min-width: 0;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.25rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.conversations li a[aria-current='page'] {
+  background: #eef2ff;
+  font-weight: bold;
+}
+
+.conversations .delete {
+  padding: 0 0.4rem;
 }
