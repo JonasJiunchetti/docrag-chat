@@ -1,0 +1,48 @@
+# Dev-only overlay for the Playwright journeys (specs/features/011, docs/foundations.md §10.1).
+# Never used on its own: `sh e2e/run.sh` runs it as `docker compose -f docker-compose.yml -f docker-compose.e2e.yml ...`.
+# It points app and queue at the throwaway `docrag_e2e` database with the fake AI driver, and serves the
+# built SPA through nginx the way production does. Running it replaces the dev configuration of those
+# services until the next plain `docker compose up -d`.
+services:
+  app:
+    environment:
+      DB_DATABASE: docrag_e2e
+      AI_DRIVER: fake
+      SANCTUM_STATEFUL_DOMAINS: web
+      SESSION_SECURE_COOKIE: "false"
+
+  queue:
+    environment:
+      DB_DATABASE: docrag_e2e
+      AI_DRIVER: fake
+      SANCTUM_STATEFUL_DOMAINS: web
+      SESSION_SECURE_COOKIE: "false"
+
+  web:
+    # The journeys reach http://web inside the compose network: no host port, so a run never fights
+    # another stack for 8080.
+    ports: !reset []
+    volumes:
+      - ./docker/nginx/prod.conf:/etc/nginx/conf.d/default.conf:ro
+      # prod.conf serves the SPA from here; `npm run build` in app writes it.
+      - ./frontend/dist:/var/www/frontend/dist:ro
+
+  db:
+    ports: !reset []
+
+  e2e:
+    # Keep this tag equal to the exact @playwright/test version in e2e/package.json.
+    image: mcr.microsoft.com/playwright:v1.61.1-noble
+    working_dir: /e2e
+    # Same ids as the host user, so files written into ./e2e (node_modules, reports) stay deletable.
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    init: true
+    ipc: host
+    environment:
+      HOME: /tmp
+      CI: "${CI:-}"
+    volumes:
+      - ./e2e:/e2e
+    depends_on:
+      web:
+        condition: service_healthy
