@@ -13,6 +13,19 @@ return [
     |
     */
 
+    /*
+    |--------------------------------------------------------------------------
+    | Driver for the Embedder and AnswerGenerator contracts
+    |--------------------------------------------------------------------------
+    |
+    | `real` calls Gemini and Groq. `fake` binds deterministic stand-ins that
+    | need no provider, for the e2e journeys (docs/foundations.md §10.1). `fake`
+    | is refused when APP_ENV is production.
+    |
+    */
+
+    'driver' => env('AI_DRIVER', 'real'),
+
     'default' => 'openai',
     'default_for_images' => 'gemini',
     'default_for_audio' => 'openai',
