@@ -1,7 +1,7 @@
 ---
 status: approved            # draft | approved   (refers to the core: Part A + Part C)
 mode: greenfield           # greenfield | adopted
-last_updated: 2026-12-01
+last_updated: 2026-12-07
 ---
 
 # Foundations: docrag-chat
@@ -41,10 +41,10 @@ One line per locked decision. This is the first thing every command reads.
 | 15 | Host ports | `127.0.0.1:8080` → nginx, `127.0.0.1:5432` → db | A |
 | 16 | Origin / CORS | Same origin, no CORS | A |
 | 17 | Local URL / TLS | `http://localhost:8080`, no local TLS | A |
-| 18 | PHP tooling | Pint, Larastan 3 (PHPStan level 6), Pest 4 | C |
+| 18 | PHP tooling | Pint, Larastan 3 (PHPStan level 6), Pest 4; mutation testing with `pest --mutate` (pcov) on the core domain classes | C |
 | 19 | JS tooling | ESLint 10 (flat config, typescript-eslint, react-hooks), Prettier 3, `tsc --noEmit`, Vitest + React Testing Library | C |
 | 20 | Commits / branches | No enforced convention; owner's choice per moment | C |
-| 21 | CI | GitHub Actions (`.github/workflows/ci.yml`); the `php` job is a required check on `main` (branch protection) | C |
+| 21 | CI | GitHub Actions. `ci.yml` on every PR: required jobs `php`, `mutation` and `e2e` on `main` (branch protection). `smoke.yml` weekly + by hand, never on PRs | C |
 | 22 | Non-goal | No Kubernetes | C |
 | 23 | Backend skeleton | Plain `laravel/laravel` 12, API routing enabled by hand (no `install:api` / Sanctum) | A |
 | 24 | Dockerfile stages | `base` → `dev` / `frontend-build` → `prod` | A |
@@ -60,6 +60,10 @@ One line per locked decision. This is the first thing every command reads.
 | 34 | Embeddings (M2) | Google `gemini-embedding-001` (Gemini API, free tier) | B |
 | 35 | Answer generation (M3) | Groq `openai/gpt-oss-120b` via `laravel/ai` (free tier; tokens/min is the binding limit) | B |
 | 36 | Streaming (M3) | SSE with Laravel `eventStream()`; `X-Accel-Buffering: no`, no nginx change | B |
+| 37 | E2E tests | Playwright (`@playwright/test`), in a dev-only compose service `e2e` from the official `mcr.microsoft.com/playwright` image, pinned to the same version as the npm package; tests in root `e2e/`; runs against the built SPA through nginx | C |
+| 38 | AI fake driver | `AI_DRIVER=fake` binds deterministic fakes (in `backend/app/`) for `Embedder` and `AnswerGenerator`; the app refuses to boot with it when `APP_ENV=production` | C |
+| 39 | E2E database | `docrag_e2e`, created by `docker/db/init/`; the e2e run resets only this database | C |
+| 40 | Real-provider smoke | `php artisan ai:smoke`, not a Pest test; by hand and weekly in `.github/workflows/smoke.yml` with repo secrets `GEMINI_API_KEY` / `GROQ_API_KEY` | C |
 
 ---
 
@@ -128,10 +132,13 @@ docrag-chat/
 │   ├── nginx/
 │   │   ├── dev.conf         # / → Vite dev server, /api → fpm
 │   │   └── prod.conf        # / → frontend/dist, /api → fpm
-│   └── db/init/             # Postgres init SQL (creates the test db)
+│   └── db/init/             # Postgres init SQL (creates the test and e2e dbs)
+├── e2e/                     # Playwright tests (own package.json, run in the `e2e` service)
+├── .github/workflows/       # ci.yml (every PR), smoke.yml (weekly + manual)
 ├── docs/                    # foundations.md (this file)
 ├── specs/                   # product.md, roadmap, briefs, feature specs
 ├── docker-compose.yml
+├── docker-compose.e2e.yml   # overlay for e2e runs (dev only)
 ├── .env.example             # compose-level vars (HOST_UID/GID, POSTGRES_*)
 ├── .gitignore
 ├── CLAUDE.md
@@ -142,7 +149,7 @@ docrag-chat/
 - Where application code lives: backend code in `backend/`, SPA code in `frontend/src/`. Neither app imports files from the other; they talk only over HTTP under `/api`. [LOCKED]
 - Where infra files live (Dockerfile, compose, nginx): `docker/<service>/`. `docker-compose.yml` is at the repo root. [LOCKED]
 - Where docs live: `docs/` for foundations, `specs/` for product and feature specs. [LOCKED]
-- Where tests live: `backend/tests/` (Pest) and `frontend/tests/` or co-located `*.test.ts(x)` (Vitest). [LOCKED]
+- Where tests live: `backend/tests/` (Pest), `frontend/tests/` or co-located `*.test.ts(x)` (Vitest), and `e2e/` (Playwright). [LOCKED]
 - Naming conventions: PHP follows PSR-4 and Laravel defaults. TS uses PascalCase for component files (`ChatPanel.tsx`) and camelCase for hooks and utilities (`useChat.ts`). [LOCKED]
 - Files that must never be committed: `.env`, `backend/.env`, `frontend/.env*` (except `.env.example`), `backend/vendor/`, `frontend/node_modules/`, `frontend/dist/`, `backend/storage/*` runtime files, IDE folders. [LOCKED]
 
@@ -172,7 +179,7 @@ docrag-chat/
 
 ## 6. docker-compose
 
-**Files:** `docker-compose.yml` (local dev). A production compose file depends on the deploy target [OPEN] (§12 #3).
+**Files:** `docker-compose.yml` (local dev) and `docker-compose.e2e.yml` (dev-only overlay for e2e runs, §10.1). A production compose file depends on the deploy target [OPEN] (§12 #3).
 
 ### 6.1 Skeleton (only what F000 needs to boot)
 
@@ -437,7 +444,38 @@ These are the project's engineering rules. `/implement` follows them. All tools 
   - Backend: Pest 4 (PHPUnit 12). Pest 5 needs Laravel 13, so it is blocked by row 4 in §0. Tests run against a separate Postgres database `docrag_test`, created by `docker/db/init/`. [LOCKED]
   - Frontend: Vitest (major compatible with Vite 8, pinned at F000) with React Testing Library on jsdom. [LOCKED]
 - Commit / branch convention: no enforced convention. The owner decides per moment; commands must not impose one. [LOCKED]
-- CI: GitHub Actions, `.github/workflows/ci.yml`. The `php` job runs `composer install`, `pint --test`, PHPStan and Pest against a Postgres service, and is required to pass before merging to `main` (branch protection). [LOCKED]
+- CI: GitHub Actions. [LOCKED]
+  - `.github/workflows/ci.yml`, on every PR and on push to `main`. Required before merging to `main` (branch protection):
+    - `php`: `composer install`, `pint --test`, PHPStan and Pest against a Postgres service.
+    - `mutation`: `pest --mutate --parallel --min=<N>` with pcov, §10.1.
+    - `e2e`: builds the stack with compose and runs Playwright, §10.1.
+  - `.github/workflows/smoke.yml`: weekly schedule plus `workflow_dispatch`. Runs `php artisan ai:smoke`. Never runs on pull requests, so PRs never need provider secrets.
+
+### 10.1 Test layers beyond unit and feature tests
+
+The rule in `CLAUDE.md` ("tests use fakes and never call real external services") holds for Pest, Vitest and Playwright. Only `ai:smoke` calls the real providers, and it is not a test suite. [LOCKED]
+
+**Mutation testing** [LOCKED]
+- `pest --mutate` with the pcov driver (already in the `dev` image; CI sets `coverage: pcov` in the `mutation` job only).
+- Scope: classes marked with `covers()` / `mutates()` in their tests: the core domain logic (chunking, extraction, citation parsing, prompt building, passage retrieval). `--everything` is not used.
+- `--min=<N>`: N is the score measured on the first run, rounded down, written in `ci.yml`. N only goes up; lowering it counts as weakening a check.
+
+**E2E** [LOCKED]
+- Playwright, `@playwright/test`, version pinned exactly in `e2e/package.json` and equal to the `mcr.microsoft.com/playwright:v<version>-noble` image tag (both 1.61.x at the time of writing). The image carries its own Node; it is a test runner, so §0 row 6 still holds for the app.
+- Service `e2e` lives only in `docker-compose.e2e.yml`: image as above, bind `./e2e:/e2e`, `working_dir: /e2e`, no ports, `depends_on: web (service_healthy)`. Base URL `http://web`.
+- The overlay also points `app` and `queue` at the e2e setup through compose `environment`: `DB_DATABASE=docrag_e2e`, `AI_DRIVER=fake`, `SANCTUM_STATEFUL_DOMAINS=web`, and mounts `docker/nginx/prod.conf` in `web`, so e2e tests the built SPA (`npm run build`) the way production serves it. Running the overlay replaces the dev configuration of those services until the next plain `docker compose up -d`.
+- Uploads go through the real `queue` worker; nothing is switched to `sync`.
+- The e2e entry script resets `docrag_e2e` (`migrate:fresh` + seed) and refuses to run against any other database. The destructive-command rule of §6.3 still holds for the dev database.
+- Few, critical journeys only (login; upload until ready; ask and get a cited answer). Breadth belongs to Pest and Vitest.
+
+**AI fake driver** [LOCKED]
+- Config key `ai.driver` (env `AI_DRIVER`, default `real`). `fake` binds deterministic runtime fakes for `App\Contracts\Embedder` and `App\Contracts\AnswerGenerator`. The runtime fakes live in `backend/app/` (autoloaded in every environment) and carry no spy or failure-injection API. Pest keeps its own programmable test doubles in `backend/tests/Support/`.
+- With `APP_ENV=production`, `AI_DRIVER=fake` stops the app at boot with a clear error.
+
+**Real-provider smoke** [LOCKED]
+- `php artisan ai:smoke` embeds one fixed, non-confidential sentence through Gemini and asks one short question through Groq (streamed), then checks the shapes the app relies on: 768 dimensions, non-empty streamed text, and the citation format. Exit code 0 on success, non-zero on failure.
+- It sends only that fixed text, so the data-use notes in Part B (Embeddings, Answer generation) are not affected. Cost: a couple of requests a week, inside the free tiers.
+- Keys come from repo secrets `GEMINI_API_KEY` / `GROQ_API_KEY` in CI and from `backend/.env` by hand.
 
 ## 11. Non-goals
 
@@ -472,6 +510,8 @@ Anything still [OPEN]. Commands must ask about these before relying on them.
 | 2026-11-13 | File storage: server upload limits (php `upload_max_filesize`/`post_max_size`, nginx `client_max_body_size`) 20M → 35M; rule changed from "server limits equal the upload limit" to "server limits (all equal) sit above the 20 MB app limit". App limit unchanged | Owner request via `/plan-foundations`; spec 003 needs server limits above Laravel `max:20480` so oversize files get a JSON `422` |
 | 2026-11-29 | CI: "None for now" → GitHub Actions with a required `php` job on `main` (§0 row 21, §10) | Owner approval; Build Part 1 (docs/build/part-1-weeks-1-4.md) adds automated checks, hooks and CI |
 | 2026-12-01 | Part B for M3: answer generation (Groq `gpt-oss-120b` via `laravel/ai`) and streaming answers (SSE). No core change. All items locked | `/plan-foundations --capabilities M3`; owner chose Groq and SSE, approved the proposed defaults |
+| 2026-12-07 | Part C: mutation testing, Playwright e2e (dev-only `e2e` service + `docker-compose.e2e.yml` overlay, root `e2e/`, `docrag_e2e` db), `AI_DRIVER=fake`, `ai:smoke` + `smoke.yml`; CI gains required `mutation` and `e2e` jobs (§0 rows 18, 21, 37-40; §4; §6; §10, §10.1) | Owner decisions on 2026-12-07: tighten checks before further product work |
+| 2026-12-07 | §10.1 AI fake driver: runtime fakes in `app/` are separate from Pest's test doubles (was "Pest reuses them") | Found in `/plan-dev`: e2e retrieval needs a bag-of-words fake, and spies don't belong in app code; owner approval |
 
 ## 14. Scaffold acceptance (F000)
 
