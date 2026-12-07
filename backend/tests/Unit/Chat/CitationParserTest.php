@@ -3,6 +3,8 @@
 use App\DataTransferObjects\Passage;
 use App\Services\Chat\CitationParser;
 
+covers(CitationParser::class);
+
 /**
  * Passages numbered 1..n as the prompt sends them.
  *
@@ -73,4 +75,16 @@ it('leaves Markdown links alone', function () {
 
 it('trims the answer', function () {
     expect((new CitationParser)->parse("\n  Yes [1].  \n", sentPassages(1))->text)->toBe('Yes [1].');
+});
+
+it('keeps the valid numbers of a group that also holds an invalid one', function () {
+    $parsed = (new CitationParser)->parse('First [9, 1] then [0, 2, 8].', sentPassages(2));
+
+    expect($parsed->text)->toBe('First [1] then [2].')->and($parsed->citations)->toHaveCount(2);
+});
+
+it('reads a number with leading zeros as the same passage', function () {
+    $parsed = (new CitationParser)->parse('Twice [7] and [07].', sentPassages(7));
+
+    expect($parsed->text)->toBe('Twice [1] and [1].')->and($parsed->citations)->toHaveCount(1);
 });
