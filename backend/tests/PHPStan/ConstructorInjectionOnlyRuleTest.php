@@ -4,7 +4,6 @@ namespace Tests\PHPStan;
 
 use Docrag\PHPStan\Rules\ConstructorInjectionOnlyRule;
 use PHPStan\Rules\Rule;
-use PHPStan\Testing\RuleTestCase;
 
 /**
  * @extends RuleTestCase<ConstructorInjectionOnlyRule>

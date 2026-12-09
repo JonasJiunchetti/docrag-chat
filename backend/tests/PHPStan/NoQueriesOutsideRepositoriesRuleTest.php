@@ -5,7 +5,6 @@ namespace Tests\PHPStan;
 use Docrag\PHPStan\Rules\NoQueriesOutsideRepositoriesRule;
 use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Rules\Rule;
-use PHPStan\Testing\RuleTestCase;
 
 /**
  * @extends RuleTestCase<NoQueriesOutsideRepositoriesRule>
