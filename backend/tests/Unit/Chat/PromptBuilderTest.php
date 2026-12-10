@@ -127,4 +127,13 @@ it('treats a chars_per_token of zero as one character per token', function () {
 
     expect($kept($chars))->toBe(1)
         ->and($kept($chars - 1))->toBe(0);
+ });
+
+it('sends no earlier exchanges when history_turns is 0', function () {
+    config(['chat.history_turns' => 0]);
+    $history = [new Exchange('First?', 'One.'), new Exchange('Second?', 'Two.')];
+
+    $prompt = (new PromptBuilder)->build('Third?', [scoredPassage(0.9)], $history);
+
+    expect($prompt->history)->toBe([]);
 });

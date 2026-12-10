@@ -32,7 +32,9 @@ class PromptBuilder
     public function build(string $question, array $passages, array $history): AnswerPrompt
     {
         usort($passages, fn (Passage $a, Passage $b) => $b->score <=> $a->score);
-        $history = array_slice($this->truncated($history), -max(0, (int) config('chat.history_turns')));
+        // array_slice($history, -0) keeps everything, so 0 turns needs its own branch.
+        $turns = max(0, (int) config('chat.history_turns'));
+        $history = $turns === 0 ? [] : array_slice($this->truncated($history), -$turns);
 
         $budget = (int) config('chat.prompt_token_budget');
         while ($this->estimate($question, $passages, $history) > $budget) {
