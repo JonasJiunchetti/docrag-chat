@@ -11,8 +11,6 @@ use PhpOffice\PhpWord\Element\TextRun;
 use PhpOffice\PhpWord\IOFactory;
 use PhpOffice\PhpWord\PhpWord;
 
-covers(DocxExtractor::class, PdfExtractor::class, PlainTextExtractor::class, TextExtractors::class);
-
 function documentFixture(string $name): string
 {
     return __DIR__.'/../../Fixtures/documents/'.$name;

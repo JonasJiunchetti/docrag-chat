@@ -1,7 +1,7 @@
 ---
 status: approved            # draft | approved   (refers to the core: Part A + Part C)
 mode: greenfield           # greenfield | adopted
-last_updated: 2026-12-07
+last_updated: 2026-12-10
 ---
 
 # Foundations: docrag-chat
@@ -41,10 +41,10 @@ One line per locked decision. This is the first thing every command reads.
 | 15 | Host ports | `127.0.0.1:8080` → nginx, `127.0.0.1:5432` → db | A |
 | 16 | Origin / CORS | Same origin, no CORS | A |
 | 17 | Local URL / TLS | `http://localhost:8080`, no local TLS | A |
-| 18 | PHP tooling | Pint, Larastan 3 (PHPStan level 6), Pest 4; mutation testing with `pest --mutate` (pcov) on the core domain classes | C |
+| 18 | PHP tooling | Pint, Larastan 3 (PHPStan level 6), Pest 4 | C |
 | 19 | JS tooling | ESLint 10 (flat config, typescript-eslint, react-hooks), Prettier 3, `tsc --noEmit`, Vitest + React Testing Library | C |
 | 20 | Commits / branches | No enforced convention; owner's choice per moment | C |
-| 21 | CI | GitHub Actions. `ci.yml` on every PR: required jobs `php`, `mutation` and `e2e` on `main` (branch protection). `smoke.yml` weekly + by hand, never on PRs | C |
+| 21 | CI | GitHub Actions. `ci.yml` on every PR: required jobs `php` and `e2e` on `main` (branch protection). `smoke.yml` weekly + by hand, never on PRs | C |
 | 22 | Non-goal | No Kubernetes | C |
 | 23 | Backend skeleton | Plain `laravel/laravel` 12, API routing enabled by hand (no `install:api` / Sanctum) | A |
 | 24 | Dockerfile stages | `base` → `dev` / `frontend-build` → `prod` | A |
@@ -447,18 +447,12 @@ These are the project's engineering rules. `/implement` follows them. All tools 
 - CI: GitHub Actions. [LOCKED]
   - `.github/workflows/ci.yml`, on every PR and on push to `main`. Required before merging to `main` (branch protection):
     - `php`: `composer install`, `pint --test`, PHPStan and Pest against a Postgres service.
-    - `mutation`: `pest --mutate --parallel --min=<N>` with pcov, §10.1.
     - `e2e`: builds the stack with compose and runs Playwright, §10.1.
   - `.github/workflows/smoke.yml`: weekly schedule plus `workflow_dispatch`. Runs `php artisan ai:smoke`. Never runs on pull requests, so PRs never need provider secrets.
 
 ### 10.1 Test layers beyond unit and feature tests
 
 The rule in `CLAUDE.md` ("tests use fakes and never call real external services") holds for Pest, Vitest and Playwright. Only `ai:smoke` calls the real providers, and it is not a test suite. [LOCKED]
-
-**Mutation testing** [LOCKED]
-- `pest --mutate` with the pcov driver (already in the `dev` image; CI sets `coverage: pcov` in the `mutation` job only).
-- Scope: classes marked with `covers()` / `mutates()` in their tests: the core domain logic (chunking, extraction, citation parsing, prompt building, passage retrieval). `--everything` is not used.
-- `--min=<N>`: N is the score measured on the first run, rounded down, written in `ci.yml`. N only goes up; lowering it counts as weakening a check.
 
 **E2E** [LOCKED]
 - Playwright, `@playwright/test`, version pinned exactly in `e2e/package.json` and equal to the `mcr.microsoft.com/playwright:v<version>-noble` image tag (both 1.61.x at the time of writing). The image carries its own Node; it is a test runner, so §0 row 6 still holds for the app.
@@ -512,6 +506,7 @@ Anything still [OPEN]. Commands must ask about these before relying on them.
 | 2026-12-01 | Part B for M3: answer generation (Groq `gpt-oss-120b` via `laravel/ai`) and streaming answers (SSE). No core change. All items locked | `/plan-foundations --capabilities M3`; owner chose Groq and SSE, approved the proposed defaults |
 | 2026-12-07 | Part C: mutation testing, Playwright e2e (dev-only `e2e` service + `docker-compose.e2e.yml` overlay, root `e2e/`, `docrag_e2e` db), `AI_DRIVER=fake`, `ai:smoke` + `smoke.yml`; CI gains required `mutation` and `e2e` jobs (§0 rows 18, 21, 37-40; §4; §6; §10, §10.1) | Owner decisions on 2026-12-07: tighten checks before further product work |
 | 2026-12-07 | §10.1 AI fake driver: runtime fakes in `app/` are separate from Pest's test doubles (was "Pest reuses them") | Found in `/plan-dev`: e2e retrieval needs a bag-of-words fake, and spies don't belong in app code; owner approval |
+| 2026-12-10 | Mutation testing removed: no `mutation` job or workflow, no `covers()` scope, §10.1 block deleted (§0 rows 18, 21, §10, §10.1). The tests added for F010 stay. pcov stays in the `dev` image, disabled | Owner decision: mutation testing is not needed for this project; coverage is Pest, Playwright e2e and `ai:smoke` |
 
 ## 14. Scaffold acceptance (F000)
 

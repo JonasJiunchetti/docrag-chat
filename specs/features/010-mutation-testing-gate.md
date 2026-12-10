@@ -1,5 +1,7 @@
 # F010: Mutation testing gate
 
+> **Withdrawn 2026-12-10.** Owner decision: mutation testing was removed from the project (foundations §13). The tests added under this spec stay; the workflow and `covers()` scope are gone. Kept for history.
+
 ## Status
 done
 

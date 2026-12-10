@@ -3,7 +3,6 @@
 use App\Services\Processing\Chunker;
 use Tests\TestCase;
 
-covers(Chunker::class);
 uses(TestCase::class);
 
 function words(int $count, string $prefix = 'word'): string

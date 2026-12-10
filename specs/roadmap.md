@@ -12,7 +12,7 @@
 | F007 | Conversation history | M3 | High | F006 | done | [F007](features/007-conversation-history.md) |
 | F008 | Answer quality evaluation | M3 | High | F006 | proposed | [F008](features/008-answer-quality-evaluation.md) |
 | F009 | AI fake driver and provider smoke check | small feature (quality gates) | High | F004, F006 | done | [F009](features/009-ai-fake-driver-and-provider-smoke.md) |
-| F010 | Mutation testing gate | small feature (quality gates) | High | F004, F006 | done | [F010](features/010-mutation-testing-gate.md) |
+| F010 | Mutation testing gate | small feature (quality gates) | High | F004, F006 | withdrawn | [F010](features/010-mutation-testing-gate.md) |
 | F011 | End-to-end journeys | small feature (quality gates) | High | F009, F007 | done | [F011](features/011-end-to-end-journeys.md) |
 
 F000 note: TypeScript is pinned to 6.0.x (see foundations change request).

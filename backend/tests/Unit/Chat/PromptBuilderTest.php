@@ -5,8 +5,6 @@ use App\DataTransferObjects\Passage;
 use App\Services\Chat\PromptBuilder;
 use Tests\TestCase;
 
-covers(PromptBuilder::class);
-
 // Prompt assembly and the token budget (specs/architecture.md "Prompt and token budget").
 uses(TestCase::class);
 

@@ -9,8 +9,6 @@ use Illuminate\Support\Facades\Log;
 use Tests\Support\FakeEmbedder;
 use Tests\TestCase;
 
-covers(PassageRetriever::class);
-
 // The threshold filter, without a database: the repository returns the nearest chunks, the service drops weak ones.
 uses(TestCase::class);
 

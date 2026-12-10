@@ -3,8 +3,6 @@
 use App\DataTransferObjects\Passage;
 use App\Services\Chat\CitationParser;
 
-covers(CitationParser::class);
-
 /**
  * Passages numbered 1..n as the prompt sends them.
  *
