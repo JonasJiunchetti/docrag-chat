@@ -79,3 +79,35 @@ jobs:
 
       - name: Pest
         run: vendor/bin/pest
+
+  e2e:
+    name: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # The files compose and Laravel read; the runner's ids own what the containers write into the checkout.
+      - name: Prepare environment
+        run: |
+          cp .env.example .env
+          cp backend/.env.example backend/.env
+          sed -i "s/^HOST_UID=.*/HOST_UID=$(id -u)/; s/^HOST_GID=.*/HOST_GID=$(id -g)/" .env
+
+      - name: Install PHP dependencies and generate the app key
+        run: docker compose run --rm -T -w /var/www/backend app sh -c 'composer install --no-interaction --prefer-dist --no-progress && php artisan key:generate'
+
+      # Builds the SPA, resets docrag_e2e and runs the journeys in the Playwright container (specs/features/011).
+      - name: Journeys
+        run: sh e2e/run.sh
+
+      - name: Upload the Playwright report and traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          if-no-files-found: ignore

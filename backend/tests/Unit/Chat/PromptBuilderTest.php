@@ -71,6 +71,62 @@ it('still sends a question that is over the budget on its own', function () {
     expect($prompt->passages)->toBe([])->and($prompt->history)->toBe([])->and($prompt->input)->toEndWith('Question: A long question?');
 });
 
+it('trims earlier answers once their markers are gone', function () {
+    $prompt = (new PromptBuilder)->build('Next?', [scoredPassage(0.9)], [new Exchange('Q?', "  Padded answer [1]  \n")]);
+
+    expect($prompt->history[0]->answer)->toBe('Padded answer');
+});
+
+/**
+ * The chars the prompt estimate sees for one passage and no history, and the prompt built under a given budget.
+ *
+ * @return array{int, Closure(int): int} [chars, passages kept under a token budget]
+ */
+function estimateProbe(string $padding): array
+{
+    $builder = new PromptBuilder;
+    $passages = [scoredPassage(0.9)];
+    $question = 'Q?'.$padding;
+    $chars = mb_strlen(PromptBuilder::INSTRUCTIONS) + mb_strlen($builder->build($question, $passages, [])->input);
+    $kept = function (int $budget) use ($builder, $passages, $question): int {
+        config(['chat.prompt_token_budget' => $budget]);
+
+        return count($builder->build($question, $passages, [])->passages);
+    };
+
+    return [$chars, $kept];
+}
+
+it('keeps everything when the estimate is exactly the budget and drops a passage one token under', function () {
+    config(['chat.chars_per_token' => 1]);
+    [$chars, $kept] = estimateProbe('');
+
+    expect($kept($chars))->toBe(1)
+        ->and($kept($chars - 1))->toBe(0);
+});
+
+it('estimates tokens as characters over chars_per_token, rounded up', function (int $remainder) {
+    config(['chat.chars_per_token' => '4']);
+    // Pad the question until the character count leaves the wanted remainder when divided by 4.
+    $padding = '';
+    while ((estimateProbe($padding)[0]) % 4 !== $remainder) {
+        $padding .= 'x';
+    }
+    [$chars, $kept] = estimateProbe($padding);
+    $tokens = intdiv($chars + 3, 4);
+
+    expect($kept($tokens))->toBe(1)
+        ->and($kept($tokens - 1))->toBe(0);
+})->with([1, 2, 3, 0]);
+
+it('treats a chars_per_token of zero as one character per token', function () {
+    config(['chat.chars_per_token' => 0]);
+    [$chars, $kept] = estimateProbe('');
+
+    expect($kept($chars))->toBe(1)
+        ->and($kept($chars - 1))->toBe(0);
+});
+
 it('sends no earlier exchanges when history_turns is 0', function () {
     config(['chat.history_turns' => 0]);
     $history = [new Exchange('First?', 'One.'), new Exchange('Second?', 'Two.')];
